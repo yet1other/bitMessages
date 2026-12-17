@@ -80,8 +80,19 @@
 - 2026-12-15: `Inbox.onHopAck(ids, epoch)` settles owed DELIVERY_ACKs and read marks only on the epoch of the session
   that sealed them; a relay's epoch-0 ack settles nothing (ADR-028 amendment).
 - 2026-12-15: `Messaging.nearby` = established and a Ready link to the peer.
+- 2026-12-17 (M8 step 5): `MeshRuntime.start()` and `stop()` go into one queue and run one after the other, so the last
+  call wins. A start does not hold the queue: a stop behind it cancels it. Everything but the link manager is new per run.
+- The link manager is kept over every run. The radio reports Bluetooth on or off only when it changes, so a new manager would
+  never scan; and a stopped manager still hangs up a phone that connects late (the one radio command possible after a stop).
+- Order of a stop: links close (1.7 s at most) while the stack still runs, then the run's coroutines are joined, then
+  `DeliveryEngine.finish()` writes Sending back to Queued (0.2 s at most), then `SessionLayer.close()` zeroes the session keys.
+- The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
 
 ## Pitfalls
+- A command channel whose owner is cancelled leaves its callers waiting. `SessionManager.commands` answers undelivered sends
+  (`onUndeliveredElement`); do the same for any new channel with a reply.
+- `LinkManager.state` is published before the effects of that step run. To wait for "stopped", collect it on the link manager's
+  own dispatcher. The radio's hang-up itself has no answer: `stop()` returns when it was ordered.
 - A READ has no timer and no sender to repeat it: whatever is sealed in a session the peer gave up must go again when the
   new session is established (`Inbox.sessionEstablished` drops the in-flight entries of other epochs). One phone can
   reset its session while the other keeps the link and the old keys (2026-12-13, found by the radio branch's timing).
