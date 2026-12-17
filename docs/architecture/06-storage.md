@@ -37,7 +37,6 @@ Runtime-only state (never in the database): links, sessions, dedup set, reachabi
 | `outbox(state, next_attempt_at)` | DeliveryEngine due query |
 | `outbox(recipient, state)` | "peer became reachable" retry |
 | `outbox_member(peer_id, state)` | group retry when a member is seen |
-| `chat(archived, pinned, last_activity)` | C2 sections |
 | `received_id(received_at)` | retention sweep |
 | `group_cache(group_id, expires_at)` | sync inventory, sweep |
 | `transfer(state)` | resume on start |

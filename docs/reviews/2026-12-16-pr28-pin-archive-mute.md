@@ -68,3 +68,18 @@ In a temporary worktree (removed), head merged with `main`:
 Only read: the screens apart from `ChatRow`, TalkBack and VoiceOver, PR #27's wipe code. Not run: `:androidApp:assembleDebug`, any phone.
 
 Merge after fixes (1).
+
+## Re-check of points 1 and 2 (lead, 2026-12-16): merge
+
+Head `ca3997e1`. Its two new commits change only `ChatRow.kt`, `Chat.sq` and `6.sqm`.
+
+- **Point 1, fixed.** A Compose UI test on the iOS simulator swipes a row, takes it off the list 16, 50, 100, 200 and
+  1000 ms after the action and puts it back, in both directions. Old row code: the action ran twice in 4 of 10 cases.
+  New code: once in all 10. The test goes to stream A as a patch, for the later PR.
+- **Point 2, fixed.** Nothing names `chat_sections` any more. `verifySqlDelightMigration`, the host and iOS simulator tests of
+  `core:database` and the host tests of `core:data` pass. 06-storage no longer lists the index.
+- Points 3-5 follow in a later PR. The iOS check on GitHub had not finished at the time of this note.
+
+After the merge (2026-12-17): the two later commits, `39529630` (Compose UI test library, iOS tests only) and `ee39ef75` (stream A's own
+swipe test), are right. The test fails with the old row code and passes with the new one. The iOS simulator tests of `sharedUI`,
+`core:database`, `core:data`, `feature:tab:chats` and `sharedLogic` pass on main `008b04d9` merged with PR 32.

@@ -6,8 +6,8 @@ import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.service.MeshServiceController
+import com.yet1other.bit.service.MeshServiceFollower
 import com.yet1other.bit.service.MeshSystemStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,9 +24,7 @@ import kotlinx.coroutines.launch
 internal class MeshServiceHost(private val app: BitMessageApplication) {
     private val scope = MainScope()
     private val startedActivities = MutableStateFlow(0)
-    private var observing: Job? = null
     private var service: MeshService? = null
-    private var stoppedForWipe = false
 
     private val controller = MeshServiceController(
         start = { app.startForegroundService(Intent(app, MeshService::class.java)) },
@@ -35,11 +33,22 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
         stop = { service?.stopSelf() },
     )
 
+    private val follower = MeshServiceFollower(scope, controller) {
+        combine(app.graph.meshRuntime.mode, startedActivities, app.bluetooth.permission) { mode, started, permission ->
+            MeshServiceFollower.Inputs(
+                meshRunning = mode == RuntimeMode.Foreground,
+                inForeground = started > 0,
+                // LocationOff (Android 10 and 11): the permission is granted, only scans have to wait.
+                permitted = permission == BluetoothPermission.Granted || permission == BluetoothPermission.LocationOff,
+            )
+        }
+    }
+
     private val systemStart = MeshSystemStart(
         unlocked = { app.getSystemService(UserManager::class.java).isUserUnlocked },
         // Reading it runs the launch: an unfinished wipe first, then the database version, then the graph.
         appReady = { app.start is AppStart.Ready },
-        wiping = { stoppedForWipe },
+        wiping = { follower.stoppedForWipe },
         permitted = { app.bluetooth.permission.value == BluetoothPermission.Granted },
         meshOn = { app.graph.settingsRepository.meshOn.first() },
         identityReady = { app.graph.identityRepository.state.first { it !is IdentityState.Loading } is IdentityState.Ready },
@@ -49,38 +58,22 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     /** The first one starts to observe, so a process without an activity never builds the graph for the service. */
     fun activityStarted() {
         startedActivities.value++
-        observe()
+        follower.follow()
     }
 
     fun activityStopped() {
         startedActivities.value--
     }
 
-    /** Started once per process; after [stopForWipe] never again. */
-    private fun observe() {
-        if (observing == null) observing = scope.launch {
-            combine(app.graph.meshRuntime.mode, startedActivities, app.bluetooth.permission) { mode, started, permission ->
-                controller.update(
-                    meshRunning = mode == RuntimeMode.Foreground,
-                    inForeground = started > 0,
-                    // LocationOff (Android 10 and 11): the permission is granted, only scans have to wait.
-                    permitted = permission == BluetoothPermission.Granted || permission == BluetoothPermission.LocationOff,
-                )
-            }.collect {}
-        }
-    }
-
     /**
      * Emergency wipe, step 1: the service stops and no longer follows the mesh (its radio is switched off and the
      * process restarts next). A start still on its way stops itself in [onStartCommand], and no start without an
-     * activity brings it back in this process.
+     * activity brings it back until a launch is Ready again ([launchReady]).
      */
-    fun stopForWipe() {
-        stoppedForWipe = true
-        observing?.cancel()
-        observing = Job().apply { cancel() }
-        controller.update(meshRunning = false, inForeground = false, permitted = false)
-    }
+    fun stopForWipe() = follower.stopForWipe()
+
+    /** The launch is Ready: after one that finished an interrupted wipe, the service may follow the new graph. */
+    fun launchReady() = follower.launchReady()
 
     /**
      * The boot after the first unlock, or an update of the app ([MeshRestartReceiver]): the service starts only
@@ -91,7 +84,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
             try {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.startFromBackground()
-                    observe()
+                    follower.follow()
                 }
             } finally {
                 done()
@@ -113,7 +106,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.adopt()
                     service = started
-                    observe()
+                    follower.follow()
                 } else if (service == null) {
                     started.stopSelf(startId)
                 }

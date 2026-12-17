@@ -7,6 +7,7 @@ import com.yet1other.bit.database.identity.IdentityDao
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.identity.IdentityState
+import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.messaging.MeshRuntime
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.testing.MemorySecretStore
@@ -16,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -47,7 +49,7 @@ class MeshStartTest {
         override fun openSettings() = Unit
     }
 
-    private suspend fun repository(settings: FakeSettingsRepository): DefaultIdentityRepository {
+    private suspend fun repository(settings: SettingsRepository): DefaultIdentityRepository {
         val vault = DefaultKeyVault(MemorySecretStore()).also { it.createIdentity() }
         return DefaultIdentityRepository(vault, identities, runtime, live, bluetooth, settings, WallClock { 1_000 })
     }
@@ -74,5 +76,33 @@ class MeshStartTest {
         settings.setMeshOn(true)
 
         withContext(Dispatchers.Default) { withTimeout(10_000) { starts.first { it == 1 } } }
+    }
+
+    @Test
+    fun aWriteOfTheSameSettingDoesNotStartTheMeshAgain() = runTest {
+        val settings = FakeSettingsRepository(meshOn = true)
+        repository(settings)
+        withContext(Dispatchers.Default) { withTimeout(10_000) { starts.first { it == 1 } } }
+
+        settings.setMeshOn(true)
+        settings.setMeshOn(true)
+        withContext(Dispatchers.Default) { delay(200) }
+
+        assertEquals(1, starts.value)
+    }
+
+    @Test
+    fun aSettingThatCannotBeReadKeepsTheMeshOffWithoutACrash() = runTest {
+        // runTest fails on an exception that escapes the repository's scope, so this also checks there is none.
+        val settings = object : SettingsRepository by FakeSettingsRepository() {
+            override val meshOn: Flow<Boolean> = flow { throw IllegalStateException("setting table cannot be read") }
+        }
+        val repository = repository(settings)
+
+        withContext(Dispatchers.Default) {
+            withTimeout(10_000) { repository.state.first { it is IdentityState.Ready } }
+            delay(200)
+        }
+        assertEquals(0, starts.value)
     }
 }
