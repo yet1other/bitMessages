@@ -29,7 +29,8 @@ interface SessionLayer {
     fun doubt(peer: PeerId) = Unit
 
     /**
-     * Ends every session of a run that is over and zeroes its session keys. Call it only once the scope of this layer
+     * Ends every session and handshake of a run that is over and zeroes their keys. What an earlier handshake or a
+     * crypto provider copied is left to the garbage collector, and the identity keys stay with their owner. Call it only once the scope of this layer
      * is cancelled and joined: the keys have one owner. A [send] that still waits, or comes later, gets an answer and
      * sends nothing. No default: an implementation with keys must not forget it.
      */

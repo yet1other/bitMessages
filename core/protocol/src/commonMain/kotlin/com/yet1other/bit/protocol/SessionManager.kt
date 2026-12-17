@@ -143,9 +143,14 @@ class SessionManager(
     override fun close() {
         commands.cancel()
         ciphers().forEach(TransportCipher::destroy)
+        handshakes().forEach(NoiseXxHandshake::destroy)
         sessions.clear()
         publishEstablished()
     }
+
+    /** The handshakes in progress, with their ephemeral keys. */
+    internal fun handshakes(): List<NoiseXxHandshake> =
+        sessions.values.flatMap { listOfNotNull(it.initiating?.handshake) + it.responding.map(Response::handshake) }
 
     /** Everything that holds session keys. */
     internal fun ciphers(): List<TransportCipher> =

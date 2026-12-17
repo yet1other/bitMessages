@@ -1,5 +1,7 @@
 package com.yet1other.bit.protocol
 
+import com.yet1other.bit.crypto.HandshakeFailure
+import com.yet1other.bit.crypto.HandshakeStep
 import com.yet1other.bit.crypto.OpenResult
 import com.yet1other.bit.mesh.wire.PacketType
 import kotlinx.coroutines.CoroutineStart
@@ -56,6 +58,21 @@ class SessionCloseTest {
 
         p.initiator.close()
         assertFailsWith<IllegalStateException> { cipher.seal(ByteArray(1)) }
+    }
+
+    @Test
+    fun handshakesInProgressEndOnBothSides() = runTest {
+        val lost: (PacketType, ByteArray) -> Boolean = { type, payload -> isHandshake(2, type, payload) }
+        val p = sessionPair(before = { a, b -> a.drop = lost; b.drop = lost })
+        advanceTimeBy(500)
+        runCurrent()
+        val handshakes = listOf(p.a, p.b).map { it.handshakes().also { all -> assertTrue(all.isNotEmpty()) } }
+
+        p.a.close()
+        p.b.close()
+
+        handshakes.flatten().forEach { assertEquals(HandshakeFailure.State, assertIs<HandshakeStep.Failed>(it.readMessage(ByteArray(96))).reason) }
+        assertEquals(emptyList(), p.a.handshakes() + p.b.handshakes())
     }
 
     @Test

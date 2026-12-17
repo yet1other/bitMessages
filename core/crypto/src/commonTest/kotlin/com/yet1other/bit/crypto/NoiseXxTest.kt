@@ -56,6 +56,28 @@ class NoiseXxTest {
     }
 
     @Test
+    fun aDestroyedHandshakeHasNoKeysLeftAlsoInItsCopies() {
+        val local = X25519.generate()
+        val alice = NoiseXxHandshake(NoiseRole.Initiator, local, ByteArray(0))
+        val bob = NoiseXxHandshake(NoiseRole.Responder, X25519.generate(), ByteArray(0))
+        val (ea, eb) = X25519.generate() to X25519.generate()
+        val m1 = assertIs<HandshakeStep.Write>(alice.writeMessage(ea) { ByteArray(0) })
+        assertIs<HandshakeStep.Read>(bob.readMessage(m1.message))
+        val m2 = assertIs<HandshakeStep.Write>(bob.writeMessage(eb) { ByteArray(0) })
+        val copy = alice.copy()
+        assertIs<HandshakeStep.Read>(alice.copy().readMessage(m2.message), "it opens before")
+
+        alice.destroy()
+        bob.destroy()
+
+        assertContentEquals(ByteArray(KeyPair.KEY_SIZE), ea.privateKey)
+        assertContentEquals(ByteArray(KeyPair.KEY_SIZE), eb.privateKey)
+        assertFalse(local.privateKey.all { it == 0.toByte() }, "the identity key is the caller's")
+        assertEquals(HandshakeFailure.State, assertIs<HandshakeStep.Failed>(alice.readMessage(m2.message)).reason)
+        assertEquals(HandshakeFailure.Decrypt, assertIs<HandshakeStep.Failed>(copy.readMessage(m2.message)).reason)
+    }
+
+    @Test
     fun aHandshakeWithBindSignaturesRoundTrips() {
         val aliceStatic = X25519.generate()
         val bobStatic = X25519.generate()
