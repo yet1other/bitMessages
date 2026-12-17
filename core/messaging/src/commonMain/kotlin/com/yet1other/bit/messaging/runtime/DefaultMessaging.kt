@@ -55,17 +55,25 @@ import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.vault.IdentityKeys
 import com.yet1other.bit.vault.KeyVault
 import com.yet1other.bit.vault.KeyVaultResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A snapshot of the counters for logs and the device tests (no identifiers, architecture §9.2). */
 data class Diagnostics(
@@ -111,6 +119,7 @@ data class Diagnostics(
  * stack of one run — link manager, mesh router, Noise sessions, delivery engine, inbox — each owner on its own
  * single-threaded dispatcher (architecture §7.1). A peer whose session is Established gets its `peer` row and
  * private chat (ADR-029); Established peers are the reachable ones. The Live area ([live]) runs on the same router.
+ * [stop] ends that stack, session keys included, and a later [start] builds a new one; only the link manager stays.
  */
 class DefaultMessaging(
     private val vault: KeyVault,
@@ -142,6 +151,28 @@ class DefaultMessaging(
         val announces: AnnounceSchedule,
     )
 
+    private sealed interface Command {
+        data object Start : Command
+        class Stop(val done: CompletableDeferred<Unit>) : Command
+    }
+
+    /** What one start made; a stop cancels it. [delivery] ends after the rest, so the Outbox gets the last state. */
+    private class Run(process: CoroutineScope) {
+        val job = SupervisorJob(process.coroutineContext[Job])
+        val delivery = SupervisorJob(process.coroutineContext[Job])
+        val scope = CoroutineScope(process.coroutineContext + job)
+        var startup: Job? = null
+
+        @kotlin.concurrent.Volatile var linksStarted = false
+    }
+
+    /**
+     * The link manager, made once and kept over every run: only it knows whether Bluetooth is on (the radio says so
+     * only on a change), and while stopped it still hangs up a phone that connects late. It holds no keys. The identity
+     * cannot change under it: a wipe makes a new graph.
+     */
+    private class Radio(val links: LinkManager, val owner: CoroutineDispatcher)
+
     private val mutableMode = MutableStateFlow(RuntimeMode.Stopped)
     private val mutableNearby = MutableStateFlow<Set<PeerId>>(emptySet())
 
@@ -155,6 +186,18 @@ class DefaultMessaging(
     val live: LiveStream get() = liveFeed
 
     @kotlin.concurrent.Volatile private var stack: Stack? = null
+
+    @kotlin.concurrent.Volatile private var radio: Radio? = null
+
+    /** Used only by the coroutine that handles [commands]. */
+    private var run: Run? = null
+
+    /** In the order of the calls: the last one wins. */
+    private val commands = Channel<Command>(Channel.UNLIMITED)
+
+    init {
+        scope.launch { for (command in commands) handle(command) }
+    }
 
     override val mode: StateFlow<RuntimeMode> = mutableMode.asStateFlow()
     override val nearby: StateFlow<Set<PeerId>> = mutableNearby.asStateFlow()
@@ -179,7 +222,7 @@ class DefaultMessaging(
 
     /**
      * Debug tools (ADR-031 item 1, the forced V2 D6 case): passes to `LinkManager.debugForceStuckReopen`. Does nothing
-     * before the runtime runs; a new runtime run starts with it off.
+     * before the runtime runs. It stays as set over a stop and a start; a new process starts with it off.
      */
     fun debugForceStuckReopen(enabled: Boolean) {
         stack?.links?.debugForceStuckReopen(enabled)
@@ -215,14 +258,41 @@ class DefaultMessaging(
     }
 
     override fun start() {
+        commands.trySend(Command.Start)
+    }
+
+    override suspend fun stop() {
+        val done = CompletableDeferred<Unit>()
+        commands.trySend(Command.Stop(done))
+        done.await()
+    }
+
+    /** Never waits for a startup, so a stop can end it. */
+    private suspend fun handle(command: Command) {
         val from = mutableMode.value
-        if (from != RuntimeMode.Stopped && from != RuntimeMode.NoIdentity) return
-        if (!mutableMode.compareAndSet(from, RuntimeMode.Starting)) return
-        Log.i(TAG, "starting")
-        scope.launch {
-            val keys = openIdentity() ?: return@launch
-            build(keys)
-            mutableMode.value = RuntimeMode.Foreground
+        when (command) {
+            Command.Start -> {
+                if (from != RuntimeMode.Stopped && from != RuntimeMode.NoIdentity) return
+                run?.let { close(it) }
+                Log.i(TAG, "starting")
+                mutableMode.value = RuntimeMode.Starting
+                val next = Run(scope).also { run = it }
+                next.startup = next.scope.launch {
+                    val keys = openIdentity() ?: return@launch
+                    build(keys, next)
+                    mutableMode.value = RuntimeMode.Foreground
+                }
+            }
+            is Command.Stop -> {
+                run?.let {
+                    Log.i(TAG, "stopping")
+                    close(it)
+                    run = null
+                    mutableMode.value = RuntimeMode.Stopped
+                    Log.i(TAG, "stopped")
+                }
+                command.done.complete(Unit)
+            }
         }
     }
 
@@ -251,9 +321,13 @@ class DefaultMessaging(
         }
     }
 
-    private suspend fun build(keys: IdentityKeys) {
+    private suspend fun build(keys: IdentityKeys, run: Run) {
+        val scope = run.scope
         val self = PeerId.of(keys.peerId)
-        val links = linkManagers.create(self, CoroutineScope(scope.coroutineContext + ownerDispatcher()))
+        val radio = radio ?: ownerDispatcher().let { owner ->
+            Radio(linkManagers.create(self, CoroutineScope(this.scope.coroutineContext + owner)), owner).also { radio = it }
+        }
+        val links = radio.links
         val gate = PinningAnnounceGate(known = known::contains)
         // The router needs a scope that runs one coroutine at a time: its state is plain maps (MeshRouterFactory).
         val mesh = routers.createSigned(
@@ -268,7 +342,7 @@ class DefaultMessaging(
             keys, mesh, CoroutineScope(scope.coroutineContext + ownerDispatcher()), directory, known::contains,
         )
         gate.attach(session)
-        val deliveryScope = CoroutineScope(scope.coroutineContext + ownerDispatcher())
+        val deliveryScope = CoroutineScope(scope.coroutineContext + run.delivery + ownerDispatcher())
         val delivery = DeliveryEngine(deliveryScope, session, messages, clock, wall) { timeline.record(Timeline.Phase.Resend) }
         val inbox = Inbox(
             CoroutineScope(scope.coroutineContext + ownerDispatcher()),
@@ -364,12 +438,46 @@ class DefaultMessaging(
                 before = now
             }
         }
-        // Replayed (last 64), so the steps of a link that comes up before this collector runs are kept.
-        scope.launch { links.linkUps.collect(timeline::record) }
-        liveFeed.start(scope, ownerDispatcher(), mesh, links.links)
+        // Replayed (last 64), so the steps of a link that comes up before this collector runs are kept; those of
+        // earlier runs are in the timeline already.
+        val startedAt = clock.nowMs()
+        scope.launch { links.linkUps.filter { it.atMs >= startedAt }.collect(timeline::record) }
+        liveFeed.start(scope, ownerDispatcher(), mesh, links.links, process = this.scope)
         announces.start(CoroutineScope(scope.coroutineContext + ownerDispatcher()))
         scope.launch { known.load() }
+        run.linksStarted = true
         links.start()
+    }
+
+    private suspend fun close(run: Run) {
+        // From here on a new message only goes to the Outbox.
+        val stack = stack
+        this.stack = null
+        run.startup?.cancelAndJoin()
+        // The stack runs on meanwhile, so acks that still come in count.
+        if (run.linksStarted) radio?.close()
+        run.job.cancelAndJoin()
+        // [stack] was read before the startup ended; it may have set it since.
+        (this.stack ?: stack)?.let {
+            withTimeoutOrNull(OUTBOX_MS) { it.delivery.finish() }
+            run.delivery.cancelAndJoin()
+            it.session.close()
+        }
+        run.delivery.cancel()
+        this.stack = null
+        liveFeed.stop()
+        mutableNearby.value = emptySet()
+        mutableTyping.value = emptySet()
+        reachable.value = emptySet()
+        typingLock.withLock { typingSent.clear() }
+    }
+
+    private suspend fun Radio.close() = withContext(owner) {
+        // On the owner's own thread: the state is published just before its effects (stop scan, hang up) run, so a
+        // waiter elsewhere could return between the two.
+        links.stop()
+        val closed = withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } }
+        if (closed == null) Log.w(TAG, "links still closing after $LINKS_MS ms")
     }
 
     override suspend fun sendText(chatId: Long, text: String, replyTo: MessageId?): SendTextResult {
@@ -393,7 +501,8 @@ class DefaultMessaging(
             ),
         )
         known.sentTo(peer)
-        running?.delivery?.offer(DeliveryEvent.Enqueued(id, peer))
+        // Read again: a runtime that started since has either this stack already or the row in its Outbox.
+        stack?.delivery?.offer(DeliveryEvent.Enqueued(id, peer))
         // The message ends the indicator at the peer, so no stop is sent for it, and the next keystroke starts anew.
         typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
         return SendTextResult.Committed(id)
@@ -477,6 +586,12 @@ class DefaultMessaging(
 
     private companion object {
         const val TAG = "Runtime"
+
+        /** [stop] takes 2 s at most: this for the links (a queued frame, LINK_CLOSE, the hang-up) ... */
+        const val LINKS_MS = 1_700L
+
+        /** ... and this for the last status writes. */
+        const val OUTBOX_MS = 200L
 
         /** A start goes again after this long while typing goes on; the peer's timeout is 15 s. */
         const val TYPING_REFRESH_MS = 10_000L

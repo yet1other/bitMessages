@@ -70,15 +70,27 @@ sealed interface SetReactionsResult {
     data object Invalid : SetReactionsResult
 }
 
-/** Starts and stops the whole stack (architecture §2.5). M1: started once per process, in the foreground. */
+/**
+ * Starts and stops the whole stack (architecture §2.5). The calls run one after the other in the order they were made,
+ * from any thread, so the last call wins: a [start] during a [stop] runs after it, a [stop] ends a start in progress.
+ */
 interface MeshRuntime {
     val mode: StateFlow<RuntimeMode>
 
     /**
      * Opens the vault, then builds and starts the stack. Without an identity (onboarding not done) it stops in
-     * [RuntimeMode.NoIdentity] and may be started again later. Idempotent while running.
+     * [RuntimeMode.NoIdentity] and may be started again later. Idempotent while running. After a [stop] it builds a
+     * new stack: every session needs a new handshake, and the Outbox goes on where it was.
      */
     fun start()
+
+    /**
+     * Ends scanning, advertising, every link (the neighbors are told) and every session; [mode] is then
+     * [RuntimeMode.Stopped], from any mode. Messages stay in the Outbox. Returns when that is done. A link that did not
+     * close in time ends by itself soon after; the whole takes 2 s at most. Safe to repeat. The stop goes on when the
+     * caller is cancelled.
+     */
+    suspend fun stop()
 }
 
 /**
