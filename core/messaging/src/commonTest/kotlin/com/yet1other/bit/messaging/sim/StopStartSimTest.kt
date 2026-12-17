@@ -68,6 +68,24 @@ class StopStartSimTest {
     }
 
     @Test
+    fun noTextStaysSendingWhileStoppedWheneverTheStopComes() = runTest(timeout = 5.minutes) {
+        val p = phones(5)
+        val chat = p.a.let { a -> linked(p); a.chatWith(p.b) }
+        val texts = (0..80).map { "text $it" }
+        for ((yields, text) in texts.withIndex()) {
+            linked(p)
+            val send = launch { p.a.send(chat, text) }
+            repeat(yields) { yield() }
+            p.a.runtime.stop()
+            send.join()
+            assertEquals(emptyMap(), p.a.sentStatus().filterValues { it == "SENDING" }, "after $yields yields")
+            p.a.runtime.start()
+        }
+        awaitUntil("all delivered", maxMs = 5 * 60_000L) { p.a.sentStatus().let { all -> texts.all { all[it] == "DELIVERED" } } }
+        assertEquals(texts.sorted(), p.b.received().sorted(), "each text once")
+    }
+
+    @Test
     fun textsQueuedWhileStoppedArriveOnceAfterTheStart() = runTest(timeout = 2.minutes) {
         val p = phones(1)
         linked(p)

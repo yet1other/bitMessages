@@ -80,15 +80,19 @@ interface MeshRuntime {
     /**
      * Opens the vault, then builds and starts the stack. Without an identity (onboarding not done) it stops in
      * [RuntimeMode.NoIdentity] and may be started again later. Idempotent while running. After a [stop] it builds a
-     * new stack: every session needs a new handshake, and the Outbox goes on where it was.
+     * new stack: every session needs a new handshake, and the Outbox goes on where it was. Does nothing in
+     * [RuntimeMode.Locked] and [RuntimeMode.Failed]: [stop] first.
      */
     fun start()
 
     /**
      * Ends scanning, advertising, every link (the neighbors are told) and every session; [mode] is then
-     * [RuntimeMode.Stopped], from any mode. Messages stay in the Outbox. Returns when that is done. A link that did not
-     * close in time ends by itself soon after; the whole takes 2 s at most. Safe to repeat. The stop goes on when the
-     * caller is cancelled.
+     * [RuntimeMode.Stopped], from any mode. Messages stay in the Outbox. Safe to repeat. The stop goes on when the caller
+     * is cancelled.
+     *
+     * Returns when the radio was told all that, after about 2 s at most, and no text says Sending any more. The radio itself may need a moment more. A link
+     * with much in its queue does not close in that time; it goes on sending what is queued and then hangs up. So never
+     * take the return for a silent radio: the wipe cuts the radio itself, first.
      */
     suspend fun stop()
 }

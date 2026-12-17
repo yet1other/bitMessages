@@ -209,6 +209,9 @@ class DefaultMessaging(
     private val typingSent = HashMap<PeerId, Pair<Boolean, Long>>()
     private val typingLock = Mutex()
 
+    /** A new text reads the stack and is stored in one step, so the end of a run sees it or it sees the end of the run. */
+    private val sendLock = Mutex()
+
     /** The local PeerId once the runtime runs (debug tools only). */
     val self: PeerId? get() = stack?.self
 
@@ -462,6 +465,12 @@ class DefaultMessaging(
             withTimeoutOrNull(OUTBOX_MS) { it.delivery.finish() }
             run.delivery.cancelAndJoin()
             it.session.close()
+            this.stack = null
+            // A text stored as Sending at the last moment, or a status that finish() had no time to write. Nothing sends now.
+            sendLock.withLock {
+                messages.openOutbox().filter { row -> row.status == MessageStatus.SENDING }
+                    .forEach { row -> messages.markPending(row.message_id, MessageStatus.QUEUED) }
+            }
         }
         run.delivery.cancel()
         this.stack = null
@@ -486,23 +495,24 @@ class DefaultMessaging(
         val peer = PeerId.of(peerBytes)
         val id = MessageId.of(random.next(MessageId.SIZE))
         val now = wall.nowEpochMs()
-        val running = stack
-        val path = running != null && peer in reachable.value
-        messages.insertOutgoing(
-            NewOutgoing(
-                messageId = id.toBytes(),
-                chatId = chatId,
-                recipient = peerBytes,
-                body = body,
-                nowMs = now,
-                expiresAtMs = now + OUTBOX_PERIOD_MS,
-                status = if (path) MessageStatus.SENDING else MessageStatus.QUEUED,
-                replyTo = replyTo?.toBytes(),
-            ),
-        )
-        known.sentTo(peer)
-        // Read again: a runtime that started since has either this stack already or the row in its Outbox.
-        stack?.delivery?.offer(DeliveryEvent.Enqueued(id, peer))
+        sendLock.withLock {
+            val path = stack != null && peer in reachable.value
+            messages.insertOutgoing(
+                NewOutgoing(
+                    messageId = id.toBytes(),
+                    chatId = chatId,
+                    recipient = peerBytes,
+                    body = body,
+                    nowMs = now,
+                    expiresAtMs = now + OUTBOX_PERIOD_MS,
+                    status = if (path) MessageStatus.SENDING else MessageStatus.QUEUED,
+                    replyTo = replyTo?.toBytes(),
+                ),
+            )
+            known.sentTo(peer)
+            // Read again: a runtime that started since has either this stack already or the row in its Outbox.
+            stack?.delivery?.offer(DeliveryEvent.Enqueued(id, peer))
+        }
         // The message ends the indicator at the peer, so no stop is sent for it, and the next keystroke starts anew.
         typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
         return SendTextResult.Committed(id)
