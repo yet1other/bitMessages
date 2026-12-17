@@ -84,12 +84,14 @@
   call wins. A start does not hold the queue: a stop behind it cancels it. Everything but the link manager is new per run.
 - The link manager is kept over every run. The radio reports Bluetooth on or off only when it changes, so a new manager would
   never scan; and a stopped manager still hangs up a phone that connects late (the one radio command possible after a stop).
-- Order of a stop: links close (1.7 s at most) while the stack still runs, then the run's coroutines are joined, then
+- Order of a stop: links close (2 s at most, we wait 2.1 s) while the stack still runs, then the run's coroutines are joined, then
   `DeliveryEngine.finish()` writes Sending back to Queued (0.2 s at most), then `SessionLayer.close()` zeroes the session keys.
 - The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
 - 2026-12-17 (review of `stop()`): a text is stored and offered under `sendLock`; the end of a run takes the same lock and
   puts every `SENDING` row back to `QUEUED`. `SessionLayer.close()` also destroys handshakes in progress. The return of
-  `stop()` does not mean a silent radio (a full queue drains first, `core:transport`): the wipe cuts the radio first.
+  `stop()` does not mean a silent radio (the scan and the GATT server end a little later): the wipe cuts the radio first.
+- 2026-12-17: where we are the peripheral a stop has no drain and no goodbye (`docs/areas/radio.md`). Queued texts lose
+  nothing but time: without a hop ack they go back to `QUEUED` and out again after the next start (`StopStartSimTest`).
 
 ## Pitfalls
 - A command channel whose owner is cancelled leaves its callers waiting. `SessionManager.commands` answers undelivered sends

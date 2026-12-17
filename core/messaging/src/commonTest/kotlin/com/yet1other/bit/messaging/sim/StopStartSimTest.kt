@@ -4,13 +4,16 @@ import com.yet1other.bit.messaging.LiveStreamEvent
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.testing.Impairment
 import com.yet1other.bit.testing.SimAir
+import com.yet1other.bit.transport.LinkRole
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.radio.RadioDeviceRef
+import com.yet1other.bit.transport.radio.RadioEvent
 import com.yet1other.bit.transport.radio.WriteResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -98,7 +101,7 @@ class StopStartSimTest {
         assertEquals(1, p.a.sessions.established.value.size)
         p.a.runtime.stop()
 
-        assertTrue(testScheduler.currentTime - before <= 2_000, "took ${testScheduler.currentTime - before} ms")
+        assertTrue(testScheduler.currentTime - before <= STOP_MS, "took ${testScheduler.currentTime - before} ms")
         assertEquals(RuntimeMode.Stopped, p.a.runtime.mode.value)
         assertEquals(emptySet(), p.a.runtime.nearby.value)
         assertEquals(emptySet(), p.a.runtime.typing.value)
@@ -161,7 +164,7 @@ class StopStartSimTest {
         delivered(p.a, p.b, *texts.toTypedArray())
     }
 
-    /** A link that cannot drain in time: stop() still returns, the link hangs up later, and a start works. */
+    /** A link that cannot drain in time is hung up before stop() returns, and what was cut off goes after a start. */
     @Test
     fun aSlowLinkDoesNotHoldTheStopPastItsLimit() = runTest(timeout = 2.minutes) {
         val p = phones(4)
@@ -174,14 +177,80 @@ class StopStartSimTest {
 
         val before = testScheduler.currentTime
         p.a.runtime.stop()
-        assertTrue(testScheduler.currentTime - before <= 2_000, "took ${testScheduler.currentTime - before} ms")
+        assertTrue(testScheduler.currentTime - before <= STOP_MS, "took ${testScheduler.currentTime - before} ms")
         assertEquals(RuntimeMode.Stopped, p.a.runtime.mode.value)
-        assertTrue(p.air.openConnections() > 0, "the link did not drain in time, or this test shows nothing")
-        awaitUntil("the link ends by itself", maxMs = 60_000) { p.air.openConnections() == 0 }
+        assertTrue("QUEUED" in p.a.sentStatus().values, "it drained in time, so this test shows nothing")
+        val told = commands.size
+        advance(60_000)
+        assertEquals(0, p.air.openConnections())
+        assertEquals(emptyList(), commands.drop(told), "no write and no hang-up after the return")
 
         p.air.impairment = Impairment()
         p.a.runtime.start()
         delivered(p.a, p.b, *Array(10) { "text $it" })
+    }
+
+    /**
+     * The radio of a phone that never connects to others, with a GATT server that ends as the real one does: before any
+     * link drains. Android hangs up every central first. iOS cannot: its notifications just vanish, the central hears nothing.
+     */
+    private class ServerOnly(private val real: BleRadio, private val ios: Boolean) : BleRadio by real {
+        private val centrals = mutableSetOf<RadioDeviceRef>()
+        private var closed = false
+        override val events = real.events.onEach { if (it is RadioEvent.PeripheralReady) centrals += it.ref }
+        override fun startScan() = Unit
+        override fun startAdvertising() = real.startAdvertising().also { closed = false }
+        override fun stopAdvertising() {
+            real.stopAdvertising()
+            closed = true
+            if (!ios) centrals.forEach(real::disconnect)
+            centrals.clear()
+        }
+        override fun disconnect(ref: RadioDeviceRef) {
+            if (!ios) real.disconnect(ref)
+        }
+        override suspend fun write(ref: RadioDeviceRef, segment: ByteArray): WriteResult =
+            if (closed && ios) WriteResult.Sent else real.write(ref, segment)
+    }
+
+    @Test
+    fun asThePeripheralNoLostTextShowsAsSentAndEachArrivesOnce() = runTest(timeout = 5.minutes) {
+        var lost = 0
+        for (ios in listOf(false, true)) for (ms in listOf(0L, 50, 200, 500, 1_000, 2_000)) {
+            val air = SimAir(backgroundScope, 40 + ms) { testScheduler.currentTime }
+            val a = SimNode("A", air, this, 41 + ms, wrapRadio = { ServerOnly(it, ios) }).also { it.start() }
+            val b = SimNode("B", air, this, 42 + ms).also { it.start() }
+            linked(Phones(a, b, air))
+            advance(5_000)
+            assertEquals(LinkRole.Peripheral, a.links.links.value.values.single().role)
+            air.impairment = Impairment(writeDelayMs = 60)
+            val texts = (1..20).map { "text $it" }
+            texts.forEach { a.send(a.chatWith(b), it) }
+            advance(ms)
+
+            val before = testScheduler.currentTime
+            a.runtime.stop()
+            assertTrue(testScheduler.currentTime - before <= STOP_MS, "took ${testScheduler.currentTime - before} ms")
+            advance(1_000) // what was on the air is stored
+            val status = a.sentStatus()
+            val there = b.received().toSet()
+            val case = "ios $ios, after $ms ms: $status, B has $there"
+            assertTrue(status.filterValues { it != "QUEUED" }.keys.all { it in there }, case)
+            lost += texts.count { it !in there }
+
+            air.impairment = Impairment()
+            a.runtime.start()
+            awaitUntil("all delivered, $case", maxMs = 5 * 60_000L) { a.sentStatus().values.all { it == "DELIVERED" } }
+            assertEquals(texts.sorted(), b.received().sorted(), case)
+            a.kill()
+            b.kill()
+        }
+        assertTrue(lost > 100, "only $lost texts were cut off")
+    }
+
+    private companion object {
+        /** The limit of `stop()`: 2.1 s for the links, 0.2 s for the last status writes. */
+        const val STOP_MS = 2_300L
     }
 
     @Test
@@ -336,7 +405,7 @@ class StopStartSimTest {
         p.a.onLive = { gate.await() }
         repeat(3) { p.b.sendLive("text $it") }
         advance(2_000)
-        withTimeout(2_000) { p.a.runtime.stop() }
+        withTimeout(STOP_MS) { p.a.runtime.stop() }
 
         gate.complete(Unit)
         runCurrent()

@@ -86,13 +86,17 @@ interface MeshRuntime {
     fun start()
 
     /**
-     * Ends scanning, advertising, every link (the neighbors are told) and every session; [mode] is then
-     * [RuntimeMode.Stopped], from any mode. Messages stay in the Outbox. Safe to repeat. The stop goes on when the caller
+     * Ends scanning, advertising, every link and every session; [mode] is then [RuntimeMode.Stopped], from any mode.
+     * Messages stay in the Outbox, and no text says Sending any more. Safe to repeat. The stop goes on when the caller
      * is cancelled.
      *
-     * Returns when the radio was told all that, after about 2 s at most, and no text says Sending any more. The radio itself may need a moment more. A link
-     * with much in its queue does not close in that time; it goes on sending what is queued and then hangs up. So never
-     * take the return for a silent radio: the wipe cuts the radio itself, first.
+     * A link this phone made (as the central) gets up to 2 s to send what is queued and to say goodbye. A link the other
+     * phone made ends at once: what is queued on it is not sent, and the neighbor is not told. Either way an unsent text
+     * goes out after the next [start].
+     *
+     * Returns when every link is hung up, after 2.3 s at most plus what the database needs. The radio does not confirm the
+     * end of the scan and of the GATT server, which may come a little later. So never take the return for a silent radio:
+     * the wipe cuts the radio itself, first.
      */
     suspend fun stop()
 }

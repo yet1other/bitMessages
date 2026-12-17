@@ -597,8 +597,8 @@ class DefaultMessaging(
     private companion object {
         const val TAG = "Runtime"
 
-        /** [stop] takes 2 s at most: this for the links (a queued frame, LINK_CLOSE, the hang-up) ... */
-        const val LINKS_MS = 1_700L
+        /** [stop] takes 2.3 s at most, and what the database needs: this for the links, which hang up after 2 s at most ... */
+        const val LINKS_MS = 2_100L
 
         /** ... and this for the last status writes. */
         const val OUTBOX_MS = 200L
