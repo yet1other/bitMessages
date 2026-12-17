@@ -50,7 +50,14 @@ class DeliveryEngine(
 
     init {
         scope.launch { for (t in transmits) transmit(t) }
-        scope.launch { for (p in persists) persist(p) }
+    }
+
+    private val persisting = scope.launch { for (p in persists) persist(p) }
+
+    /** Ends the run: returns when the Outbox holds the last state ([DeliveryEvent.Stopped]). Cancel the scope after it. */
+    suspend fun finish() {
+        offer(DeliveryEvent.Stopped)
+        persisting.join()
     }
 
     private fun interpret(effect: DeliveryEffect) {
@@ -60,6 +67,7 @@ class DeliveryEngine(
             is DeliveryEffect.StartTimer -> timers.start(effect.timer, clock.nowMs() + effect.delayMs)
             is DeliveryEffect.CancelTimer -> timers.cancel(effect.timer)
             is DeliveryEffect.Doubt -> session.doubt(effect.to)
+            DeliveryEffect.Finish -> persists.close()
         }
     }
 
