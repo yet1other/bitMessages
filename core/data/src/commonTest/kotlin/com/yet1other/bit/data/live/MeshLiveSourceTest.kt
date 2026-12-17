@@ -124,6 +124,8 @@ class MeshLiveSourceTest {
         val subscribers = CompletableDeferred<Int>()
         val runtime = object : MeshRuntime {
             override val mode = MutableStateFlow(RuntimeMode.Stopped)
+            override suspend fun stop() = Unit
+
             override fun start() {
                 subscribers.complete(stream.events.subscriptionCount.value)
                 stream.events.tryEmit(LiveStreamEvent.AreaChanged(1))

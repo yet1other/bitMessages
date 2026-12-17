@@ -30,6 +30,8 @@ class MeshStartTest {
     private val starts = MutableStateFlow(0)
     private val runtime = object : MeshRuntime {
         override val mode = MutableStateFlow(RuntimeMode.Stopped)
+        override suspend fun stop() = Unit
+
         override fun start() {
             starts.value++
         }
