@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (ready) app.meshService.activityStopped()
+        if (ready) app.meshService.activityStopped(isChangingConfigurations)
         super.onStop()
     }
 

@@ -16,6 +16,7 @@ import dev.bluefalcon.core.CharacteristicWriteType
 import dev.bluefalcon.core.ConnectionPriority
 import dev.bluefalcon.core.ConnectionStateUpdate
 import dev.bluefalcon.core.NotificationSubscriptionResult
+import dev.bluefalcon.core.ScanConfig
 import dev.bluefalcon.core.ServiceDiscoveryPhase
 import dev.bluefalcon.core.ServiceDiscoveryUpdate
 import dev.bluefalcon.core.ServiceFilter
@@ -279,11 +280,27 @@ internal class FakeEngine(override val scope: CoroutineScope, private val now: (
     var helloOnSubscribe = false
     var subscribeResultMs = SUBSCRIBE_RESULT_MS
 
+    /**
+     * iOS in the background: a running scan reports the remote once, the first time it hears it; only a new scan
+     * reports it again. False: a report per advertisement, whether we scan or not (older tests do not start a scan).
+     */
+    var reportsOncePerScan = false
+    private var reported = false
+
+    /** (time, config) of each scan start. */
+    val scans = ArrayList<Pair<Long, ScanConfig>>()
+    val filters = ArrayList<List<ServiceFilter>>()
+    override var isScanning = false
+        private set
+
     /** Advertisements of our service, every [ADVERTISE_MS] while the app runs (a scan with our filter). */
     fun advertise() {
         scope.launch {
             while (true) {
-                if (appRunning) rssiUpdates.emit(REMOTE to -50f)
+                if (appRunning && (!reportsOncePerScan || (isScanning && !reported))) {
+                    reported = true
+                    rssiUpdates.emit(REMOTE to -50f)
+                }
                 delay(ADVERTISE_MS)
             }
         }
@@ -308,7 +325,6 @@ internal class FakeEngine(override val scope: CoroutineScope, private val now: (
     override val characteristicWriteCapabilities = MutableStateFlow(
         mapOf(CharacteristicWriteKey(REMOTE, CharacteristicWriteType.WithoutResponse) to CharacteristicWriteCapability(182, ready = true, supported = true)),
     )
-    override val isScanning = false
 
     private fun database(): FakeDevice = FakeDevice(
         REMOTE,
@@ -320,8 +336,16 @@ internal class FakeEngine(override val scope: CoroutineScope, private val now: (
 
     private val connected get() = connections.lastOrNull()?.second == null && connections.isNotEmpty()
 
-    override suspend fun scan(filters: List<ServiceFilter>) = Unit
-    override suspend fun stopScanning() = Unit
+    override suspend fun scan(filters: List<ServiceFilter>) = scan(filters, ScanConfig())
+    override suspend fun scan(filters: List<ServiceFilter>, config: ScanConfig) {
+        scans += now() to config
+        this.filters += filters
+        isScanning = true
+        reported = false
+    }
+    override suspend fun stopScanning() {
+        isScanning = false
+    }
     override fun clearPeripherals() = Unit
 
     override suspend fun connect(peripheral: BluetoothPeripheral, autoConnect: Boolean) {

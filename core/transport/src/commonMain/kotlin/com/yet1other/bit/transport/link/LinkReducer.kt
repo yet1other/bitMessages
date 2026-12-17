@@ -163,7 +163,10 @@ sealed interface LinkEffect {
     /** Starts the link's writer; sends our LINK_HELLO first. */
     data class OpenLink(val link: LinkId, val ref: RadioDeviceRef, val maxSegment: Int) : LinkEffect
 
-    /** Stops new frames, drains at most 2 s, sends LINK_CLOSE ([reason] != null), disconnects, then [LinkEvent.Drained]. */
+    /**
+     * Stops new frames, writes what is queued, sends LINK_CLOSE ([reason] != null), disconnects, then [LinkEvent.Drained]:
+     * all within 2 s from now. What is not written by then is not sent.
+     */
     data class CloseLink(val link: LinkId, val ref: RadioDeviceRef, val reason: CloseReason?) : LinkEffect
 
     /** Drops the writer at once (the radio link is already gone). */

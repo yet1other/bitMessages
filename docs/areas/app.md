@@ -24,6 +24,7 @@
 - 2026-12-16: Forward: Output.Sent carries a Deferred of ForwardSender's result. The sheet closes at once, the chat shows the notice when the texts are stored; a chat that is gone shows none.
 - 2026-12-16: A launch decides in this order (AppStart.kt, launchApp, both platforms): resumed wipe, database version, graph. A resumed wipe that fails gives AppStart.WipeUnfinished: C11 alone from wipeComponentFactory(service), no graph, so the gate stays sealed and no new app.db can appear (its absence protects the kept copy). Do not read app.graph outside AppStart.Ready.
 - 2026-12-16: Saved state and a wipe: LaunchComponent owns the saved state of the whole tree (one entry, "launch"). It always takes the entry out of the platform's state keeper, restores it only over a graph of the same identity (Start.Ready.restoresState, false after a resumed wipe) and saves only over a graph whose wipe service is Idle. The platforms decide nothing about it.
+- 2026-12-17: RadioStateReporter (shared/logic androidMain, host-tested) tells the radio foreground or background; MeshServiceHost feeds it. The one DefaultPowerProfiles lives in AndroidWipe, outside the radio generations, and is attached in startAndroidApp only with a graph, before it is built. A start without an activity calls startedBySystem() before it reads app.start; any new path that does so must too.
 
 ## Pitfalls
 - 2026-12-16: StateKeeperDispatcher.save() writes again what was restored and never consumed. A state that must go has to be consumed, not ignored.

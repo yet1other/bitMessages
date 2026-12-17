@@ -5,6 +5,7 @@ import com.yet1other.bit.database.driver.androidDatabaseDriverFactory
 import com.yet1other.bit.database.driver.androidDatabaseVersionCheck
 import com.yet1other.bit.di.createAndroidAppGraph
 import com.yet1other.bit.domain.device.BluetoothAccess
+import com.yet1other.bit.service.RadioStateReporter
 import com.yet1other.bit.wipe.AndroidWipe
 
 /**
@@ -14,15 +15,19 @@ import com.yet1other.bit.wipe.AndroidWipe
  *
  * After a wipe [restartApp] starts the process again on C1; [stopMeshService] stops the foreground service at the
  * start of a wipe.
+ *
+ * [radioState] reaches the radio only when there is a graph, and before it is built: the graph starts the mesh.
  */
 fun startAndroidApp(
     context: Context,
     bluetooth: () -> BluetoothAccess,
+    radioState: RadioStateReporter,
     stopMeshService: () -> Unit,
     restartApp: () -> Unit,
 ): AppStart {
     val wipe = AndroidWipe(context.applicationContext, stopMeshService, restartApp)
     return launchApp(wipe.service, wipe.radio, wipe.database, check = { androidDatabaseVersionCheck(context) }) {
+        radioState.attach(wipe.powerProfiles)
         createAndroidAppGraph(
             context = context,
             bluetooth = bluetooth(),

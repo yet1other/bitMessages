@@ -12,4 +12,5 @@ fun appleBleRadio(): BleRadio = BlueFalconRadio(
     engine = AppleEngine(),
     peripheral = createBlueFalconPeripheral(),
     scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    reportsOncePerScan = true, // in the background; in front reports repeat, and a fresh scan does no harm
 )

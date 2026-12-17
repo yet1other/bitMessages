@@ -29,6 +29,12 @@ internal class Sightings(private val clock: MonotonicClock) {
         }
     }
 
+    /**
+     * For a platform that reports a device once per scan: the first report of the new scan passes the throttle, as
+     * no second one follows it.
+     */
+    fun onFreshScan() = discoveredAt.clear()
+
     fun onAdapterChanged() = seenSinceLoss.clear()
 
     companion object {
