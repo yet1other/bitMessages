@@ -4,6 +4,7 @@ import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.state.RandomBytes
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.data.identity.DefaultIdentityRepository
+import com.yet1other.bit.data.settings.FakeSettingsRepository
 import com.yet1other.bit.database.identity.IdentityDao
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.domain.device.BluetoothPermission
@@ -141,7 +142,7 @@ class MeshLiveSourceTest {
             override fun openSettings() = Unit
         }
         try {
-            DefaultIdentityRepository(vault, identities, runtime, repository, bluetooth, WallClock { 1_000 })
+            DefaultIdentityRepository(vault, identities, runtime, repository, bluetooth, FakeSettingsRepository(), WallClock { 1_000 })
 
             withContext(Dispatchers.Default) {
                 withTimeout(10_000) {

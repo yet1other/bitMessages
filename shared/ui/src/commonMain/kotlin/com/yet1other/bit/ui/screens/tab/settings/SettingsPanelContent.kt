@@ -14,14 +14,16 @@ import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent
 import com.yet1other.bit.ui.screens.tab.main.PanelPlaceholder
 import com.yet1other.bit.ui.screens.tab.settings.list.SettingsContent
 import com.yet1other.bit.ui.screens.tab.settings.page.about.AboutContent
+import com.yet1other.bit.ui.screens.tab.settings.page.appearance.AppearanceContent
+import com.yet1other.bit.ui.screens.tab.settings.page.backgrounds.ChatBackgroundsContent
 import com.yet1other.bit.ui.screens.tab.settings.page.chats.ChatsAndMediaContent
 import com.yet1other.bit.ui.screens.tab.settings.page.licenses.LicensesContent
 import com.yet1other.bit.ui.screens.tab.settings.page.privacy.PrivacyContent
 
 /**
- * The Settings tab: the list, the open subpage and a page opened from it (the licenses, from About), one over the
- * other or side by side (the component's mode). Side by side, the open page's row shows as selected and the
- * subpage has no back button; the licenses page always has one, back to About.
+ * The Settings tab: the list, the open subpage and a page opened from it (the licenses, from About; the chat
+ * backgrounds, from Appearance), one over the other or side by side (the component's mode). Side by side, the open
+ * page's row shows as selected and the subpage has no back button; a page opened from it always has one.
  */
 @Composable
 fun SettingsPanelContent(
@@ -44,12 +46,15 @@ fun SettingsPanelContent(
                 is SettingsPanelComponent.Details.Privacy -> PrivacyContent(details.component, showBack = !twoPanes)
                 is SettingsPanelComponent.Details.ChatsAndMedia ->
                     ChatsAndMediaContent(details.component, showBack = !twoPanes)
+                is SettingsPanelComponent.Details.Appearance ->
+                    AppearanceContent(details.component, showBack = !twoPanes)
                 is SettingsPanelComponent.Details.About -> AboutContent(details.component, showBack = !twoPanes)
             }
         },
         extraChild = {
             when (val extra = it.instance) {
                 is SettingsPanelComponent.Extra.Licenses -> LicensesContent(extra.component)
+                is SettingsPanelComponent.Extra.Backgrounds -> ChatBackgroundsContent(extra.component)
             }
         },
         modifier = modifier,

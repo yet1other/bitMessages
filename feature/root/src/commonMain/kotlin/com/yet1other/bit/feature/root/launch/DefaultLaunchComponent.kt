@@ -1,12 +1,15 @@
 package com.yet1other.bit.feature.root.launch
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.replaceAll
 import com.arkivanov.decompose.value.Value
-import com.yet1other.bit.feature.root.RootComponent
+import com.arkivanov.essenty.statekeeper.SerializableContainer
+import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
+import com.yet1other.bit.domain.wipe.WipeState
 import com.yet1other.bit.feature.root.launch.LaunchComponent.Child
 import com.yet1other.bit.feature.root.launch.LaunchComponent.Start
 import kotlinx.serialization.Serializable
@@ -18,11 +21,33 @@ internal class DefaultLaunchComponent(
 
     private val navigation = StackNavigation<Config>()
 
-    /** The current graph's; replaced by [showApp]. Null while the launch has no graph. */
-    private var rootFactory: RootComponent.Factory? = (start as? Start.Ready)?.root
+    /** The app over the current graph; replaced by [showApp]. Null while the launch has no graph. */
+    private var app: Start.Ready? = start as? Start.Ready
     private val wipeFactory = (start as? Start.WipeUnfinished)?.wipe
 
-    override val stack: Value<ChildStack<*, Child>> = childStack(
+    /**
+     * The state of the whole tree, one entry of the platform's state. What was saved is always taken out of the
+     * platform's state keeper, which would otherwise write it again with every save; it is used only when it belongs
+     * to this graph's identity.
+     */
+    private val treeState = StateKeeperDispatcher(
+        savedState = componentContext.stateKeeper.consume(STATE_KEY, SerializableContainer.serializer())
+            ?.takeIf { app?.restoresState == true },
+    )
+
+    init {
+        // Saved only over a graph with no wipe running, so a restored configuration is always [Config.Main].
+        componentContext.stateKeeper.register(STATE_KEY, SerializableContainer.serializer()) {
+            if (app?.wipe?.value == WipeState.Idle) treeState.save() else null
+        }
+    }
+
+    override val stack: Value<ChildStack<*, Child>> = DefaultComponentContext(
+        lifecycle = lifecycle,
+        stateKeeper = treeState,
+        instanceKeeper = instanceKeeper,
+        backHandler = backHandler,
+    ).childStack(
         source = navigation,
         serializer = Config.serializer(),
         initialConfiguration = when (start) {
@@ -30,9 +55,6 @@ internal class DefaultLaunchComponent(
             is Start.WipeUnfinished -> Config.WipeUnfinished
             Start.DatabaseNewer -> Config.DatabaseNewer
         },
-        // One key per kind of start: a stack saved over the app is never restored over a launch without a graph, and
-        // the other way round. Each kind restores only its own configuration.
-        key = "launch." + start.kind(),
         childFactory = ::child,
     )
 
@@ -40,24 +62,18 @@ internal class DefaultLaunchComponent(
         (stack.value.active.instance as? Child.Main)?.root?.openWipe()
     }
 
-    override fun showApp(root: RootComponent.Factory) {
-        rootFactory = root
+    override fun showApp(app: Start.Ready) {
+        this.app = app
         // A new configuration, so the old root is destroyed and the new one starts with no saved state.
         val generation = (stack.value.active.configuration as? Config.Main)?.generation?.plus(1) ?: 0
         navigation.replaceAll(Config.Main(generation))
     }
 
     private fun child(config: Config, context: ComponentContext): Child = when (config) {
-        is Config.Main -> Child.Main(checkNotNull(rootFactory) { "No app graph" }(context))
+        is Config.Main -> Child.Main(checkNotNull(app) { "No app graph" }.root(context))
         // Its outputs need nothing here: it cannot be left, and a finished wipe restarts (Android) or calls showApp.
         Config.WipeUnfinished -> Child.WipeUnfinished(checkNotNull(wipeFactory) { "No wipe service" }(context) {})
         Config.DatabaseNewer -> Child.DatabaseNewer
-    }
-
-    private fun Start.kind(): String = when (this) {
-        is Start.Ready -> "main"
-        is Start.WipeUnfinished -> "wipe"
-        Start.DatabaseNewer -> "newer"
     }
 
     @Serializable
@@ -71,5 +87,9 @@ internal class DefaultLaunchComponent(
 
         @Serializable
         data object DatabaseNewer : Config
+    }
+
+    private companion object {
+        const val STATE_KEY = "launch"
     }
 }

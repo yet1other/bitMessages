@@ -9,7 +9,6 @@ internal interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.Sta
 
     sealed interface Intent {
         data object ToggleFingerprint : Intent
-        data class SelectTheme(val mode: ThemeMode) : Intent
     }
 
     data class State(

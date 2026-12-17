@@ -45,12 +45,17 @@ internal class DefaultSettingsRepository(
 
     override suspend fun setLiveHistory(history: LiveHistory) = settings.put(LiveRetention.KEY, history.value)
 
+    override val meshOn: Flow<Boolean> = settings.value(MESH).map { it != OFF }
+
+    override suspend fun setMeshOn(on: Boolean) = settings.put(MESH, if (on) ON else OFF)
+
     override val about = AboutInfo(version = version.name, protocolVersion = SessionManager.PROTOCOL_VERSION)
 
     private companion object {
         const val THEME = "theme"
         const val READ_RECEIPTS = "read_receipts"
         const val TYPING_INDICATOR = "typing_indicator"
+        const val MESH = "mesh"
         const val ON = "on"
         const val OFF = "off"
     }

@@ -95,9 +95,11 @@ import com.yet1other.bit.feature.chat.DayLabel
 import com.yet1other.bit.feature.chat.PreviewChatComponent
 import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.AppMotion
+import com.yet1other.bit.ui.common.ChatWallpaper
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.EmptyState
 import com.yet1other.bit.ui.common.FloatingBarDefaults
+import com.yet1other.bit.ui.common.LocalChatBackground
 import com.yet1other.bit.ui.common.frostedBar
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.screens.chat.component.BlockedComposer
@@ -270,36 +272,43 @@ fun ChatContent(component: ChatComponent, modifier: Modifier = Modifier, showBac
                 }
             },
         ) { padding ->
+            val background = LocalChatBackground.current
             if (model.items.isEmpty()) {
-                ChatEmpty(
-                    peerName = peerName,
-                    nearby = model.reach == Reach.Nearby,
-                    saved = model.saved,
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
-                )
+                Box(Modifier.fillMaxSize()) {
+                    ChatWallpaper(background, Modifier.matchParentSize())
+                    ChatEmpty(
+                        peerName = peerName,
+                        nearby = model.reach == Reach.Nearby,
+                        saved = model.saved,
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+                    )
+                }
             } else {
                 Box(Modifier.fillMaxSize()) {
-                    MessageList(
-                        model = model,
-                        peerName = peerName,
-                        listState = listState,
-                        barPadding = padding,
-                        motion = motion,
-                        component = component,
-                        modifier = Modifier.hazeSource(hazeState),
-                        onMessageTap = { key, coordinates, tap ->
-                            val screen = root.coordinates
-                            if (coordinates != null && coordinates.isAttached && screen != null && screen.isAttached) {
-                                menuAnchor = screen.localBoundingBoxOf(coordinates, clipBounds = false)
-                                menuTap = tap?.let { screen.localPositionOf(coordinates, it) }
-                            } else {
-                                menuAnchor = null
-                                menuTap = null
-                            }
-                            menuAnchorJoined = model.items.any { it is Item.Message && it.key == key && it.joined }
-                            component.onMessageClicked(key)
-                        },
-                    )
+                    // The bars frost the background with the messages.
+                    Box(Modifier.matchParentSize().hazeSource(hazeState)) {
+                        ChatWallpaper(background, Modifier.matchParentSize())
+                        MessageList(
+                            model = model,
+                            peerName = peerName,
+                            listState = listState,
+                            barPadding = padding,
+                            motion = motion,
+                            component = component,
+                            onMessageTap = { key, coordinates, tap ->
+                                val screen = root.coordinates
+                                if (coordinates != null && coordinates.isAttached && screen != null && screen.isAttached) {
+                                    menuAnchor = screen.localBoundingBoxOf(coordinates, clipBounds = false)
+                                    menuTap = tap?.let { screen.localPositionOf(coordinates, it) }
+                                } else {
+                                    menuAnchor = null
+                                    menuTap = null
+                                }
+                                menuAnchorJoined = model.items.any { it is Item.Message && it.key == key && it.joined }
+                                component.onMessageClicked(key)
+                            },
+                        )
+                    }
                     FloatingDay(
                         listState = listState,
                         items = model.items,

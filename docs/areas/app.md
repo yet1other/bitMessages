@@ -23,8 +23,11 @@
 - 2026-12-16: The restore of kept Saved messages runs once per database: SavedDao.restoreOnce writes the rows, the switch and the setting row saved_restored in one transaction. While the entry cannot be emptied, later launches only retry that. A choice the user already made is never changed.
 - 2026-12-16: Forward: Output.Sent carries a Deferred of ForwardSender's result. The sheet closes at once, the chat shows the notice when the texts are stored; a chat that is gone shows none.
 - 2026-12-16: A launch decides in this order (AppStart.kt, launchApp, both platforms): resumed wipe, database version, graph. A resumed wipe that fails gives AppStart.WipeUnfinished: C11 alone from wipeComponentFactory(service), no graph, so the gate stays sealed and no new app.db can appear (its absence protects the kept copy). Do not read app.graph outside AppStart.Ready.
+- 2026-12-16: Saved state and a wipe: LaunchComponent owns the saved state of the whole tree (one entry, "launch"). It always takes the entry out of the platform's state keeper, restores it only over a graph of the same identity (Start.Ready.restoresState, false after a resumed wipe) and saves only over a graph whose wipe service is Idle. The platforms decide nothing about it.
 
 ## Pitfalls
+- 2026-12-16: StateKeeperDispatcher.save() writes again what was restored and never consumed. A state that must go has to be consumed, not ignored.
+- 2026-12-16: Do not use retainedComponent's discardSavedState or isStateSavingAllowed to drop state: without its saved marker a rotation destroys the retained tree and makes a new one.
 - 2026-12-16: Start a SQLDelight transaction that will write with a write. One that starts with a read gets SQLITE_BUSY at its first write, with no wait, when another connection writes (seen on JDBC: the restore of Saved messages was lost until the next launch).
 - 2026-12-16: KSafe writes go through one queue: a cancelled or timed-out put can still land. To undo it, put again and wait; the second write is queued after it.
 - 2026-12-11: A zsh heredoc wrote raw invisible bidi characters into Kotlin sources; spell them as \uXXXX escapes and scan for them.

@@ -8,7 +8,6 @@ import com.yet1other.bit.domain.settings.LiveHistory
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.tab.settings.dialog.nickname.PreviewEditNicknameComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.PreviewMyQrCodeComponent
-import com.yet1other.bit.feature.tab.settings.dialog.theme.PreviewThemeComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Dialog
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Row
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Sheet
@@ -25,7 +24,7 @@ class PreviewSettingsComponent(
     sheet: Boolean = false,
 ) : SettingsComponent {
 
-    enum class DialogKind { MyQrCode, EditNickname, Theme }
+    enum class DialogKind { MyQrCode, EditNickname }
 
     private val state = MutableValue(
         SettingsComponent.Model(
@@ -76,7 +75,7 @@ class PreviewSettingsComponent(
     override fun onNotificationsClicked() = Unit
     override fun onNetworkClicked() = Unit
     override fun onChatsAndMediaClicked() = Unit
-    override fun onAppearanceClicked() = open(DialogKind.Theme)
+    override fun onAppearanceClicked() = Unit
     override fun onAboutClicked() = Unit
     override fun onEmergencyWipeClicked() = Unit
 
@@ -96,7 +95,6 @@ class PreviewSettingsComponent(
         val dialog = when (kind) {
             DialogKind.MyQrCode -> Dialog.MyQrCode(PreviewMyQrCodeComponent())
             DialogKind.EditNickname -> Dialog.EditNickname(PreviewEditNicknameComponent())
-            DialogKind.Theme -> Dialog.Theme(PreviewThemeComponent())
         }
         return ChildSlot(Child.Created(configuration = kind, instance = dialog))
     }

@@ -57,6 +57,10 @@ class SettingsStoreTest {
         override suspend fun setLiveHistory(history: LiveHistory) {
             liveHistory.value = history
         }
+        override val meshOn = MutableStateFlow(true)
+        override suspend fun setMeshOn(on: Boolean) {
+            meshOn.value = on
+        }
         override val about = AboutInfo("1.0", 1)
     }
 
@@ -94,15 +98,6 @@ class SettingsStoreTest {
         assertTrue(store.state.fingerprintOpen)
         store.accept(SettingsStore.Intent.ToggleFingerprint)
         assertEquals(false, store.state.fingerprintOpen)
-    }
-
-    @Test
-    fun choosingAThemeStoresIt() {
-        val store = store()
-        store.accept(SettingsStore.Intent.SelectTheme(ThemeMode.Dark))
-
-        assertEquals(ThemeMode.Dark, theme.value)
-        assertEquals(ThemeMode.Dark, store.state.theme)
     }
 
     @Test

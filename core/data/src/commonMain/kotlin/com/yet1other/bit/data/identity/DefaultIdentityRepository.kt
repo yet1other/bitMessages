@@ -11,6 +11,7 @@ import com.yet1other.bit.domain.identity.IdentityRepository
 import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.domain.identity.MyIdentity
 import com.yet1other.bit.domain.identity.Nickname
+import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.messaging.MeshRuntime
 import com.yet1other.bit.vault.IdentityKeys
 import com.yet1other.bit.vault.KeyVault
@@ -32,8 +33,9 @@ import kotlinx.coroutines.sync.withLock
 /**
  * The identity of this phone: keys in the vault, nickname in the `identity` row. Onboarding makes the keys
  * ([prepare], only when the vault has none, ADR-005) and then the row ([finish]). This class also starts the mesh,
- * once, when the identity is Ready and Bluetooth is allowed, so neither app has to, and with it the Live area's
- * recording.
+ * once, when the identity is Ready, Bluetooth is allowed and the mesh setting is on, so neither app has to, and with
+ * it the Live area's recording. This is the only caller of [MeshRuntime.start]: with the mesh off, opening the app or a
+ * system restart of the Android service starts nothing.
  */
 @SingleIn(AppScope::class)
 @Inject
@@ -43,6 +45,7 @@ internal class DefaultIdentityRepository(
     private val runtime: MeshRuntime,
     private val live: LiveRecording,
     private val bluetooth: BluetoothAccess,
+    private val settings: SettingsRepository,
     private val wall: WallClock,
 ) : IdentityRepository {
 
@@ -58,8 +61,8 @@ internal class DefaultIdentityRepository(
             identities.nickname().collect { nickname -> refresh(nickname) }
         }
         scope.launch {
-            combine(mutableState, bluetooth.permission) { state, permission ->
-                state is IdentityState.Ready && permission == BluetoothPermission.Granted
+            combine(mutableState, bluetooth.permission, settings.meshOn) { state, permission, meshOn ->
+                state is IdentityState.Ready && permission == BluetoothPermission.Granted && meshOn
             }.collect { ready ->
                 if (ready) {
                     // Live recording first: start() returns subscribed to the source, so it hears what the mesh delivers.

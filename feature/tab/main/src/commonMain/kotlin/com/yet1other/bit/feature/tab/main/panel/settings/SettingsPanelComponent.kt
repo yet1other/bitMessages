@@ -6,6 +6,8 @@ import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackHandlerOwner
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
+import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
+import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.licenses.LicensesComponent
@@ -13,7 +15,7 @@ import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
 
 /**
  * The Settings tab: the settings list (C10), the open subpage and a page opened from that subpage in the extra
- * panel (today the open-source licenses, from About). In [ChildPanelsMode.SINGLE] each covers the one before; in
+ * panel (the open-source licenses, from About; the chat backgrounds, from Appearance). In [ChildPanelsMode.SINGLE] each covers the one before; in
  * [ChildPanelsMode.DUAL] the list stays beside the newest page. [backHandler] drives the back gesture animation.
  */
 interface SettingsPanelComponent : BackHandlerOwner {
@@ -32,12 +34,14 @@ interface SettingsPanelComponent : BackHandlerOwner {
     sealed class Details(val page: SettingsComponent.Page) {
         class Privacy(val component: PrivacyComponent) : Details(SettingsComponent.Page.Privacy)
         class ChatsAndMedia(val component: ChatsAndMediaComponent) : Details(SettingsComponent.Page.ChatsAndMedia)
+        class Appearance(val component: AppearanceComponent) : Details(SettingsComponent.Page.Appearance)
         class About(val component: AboutComponent) : Details(SettingsComponent.Page.About)
     }
 
     /** A page opened from a subpage. */
     sealed interface Extra {
         class Licenses(val component: LicensesComponent) : Extra
+        class Backgrounds(val component: ChatBackgroundsComponent) : Extra
     }
 
     sealed interface Output {

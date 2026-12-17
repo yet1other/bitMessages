@@ -185,6 +185,14 @@ Distance only where the radio matters (the mesh checks). Time = end of the hold 
   then finishes it and ends at C1. Blocked: needs a debug-only tool in `:core:debugtools` that forces the failure and is covered
   by the release checks; not built yet. Record: build hash, launches before the hold, result of the hold.
   Result:
+- W14 (saved UI state, both phones) Open a chat, put the app in the background, come back, wipe; then a relaunch shows C1 and no
+  old screen. The same after a wipe that was killed halfway and finished by the next launch. Record: build hash, what the relaunch showed.
+  Result:
+- W15 (known gap, iPhone) The same, but the app crashes in the foreground right after the finished wipe, before it goes to the
+  background again (a debugger kill). iOS still has the saved state from before the wipe: does the next launch get it, and does it show
+  an old screen? Also check whether `Library/Saved Application State` can be emptied by the app itself; the fix depends on that.
+  Record: build hash, what the relaunch showed, whether the folder could be emptied.
+  Result:
 - M9 is not done after these checks alone: ADR-039 needs M11 (SQLCipher) and destroying the platform key before M9 counts as done.
 
 ## Combined run: big emoji with a local emoji.pack (PR 23, not merged yet)

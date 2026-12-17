@@ -38,6 +38,9 @@ import platform.Foundation.NSCoder
  * [openUrl] and [openWipe] do nothing, and [launch] shows only the one screen that says so. From the unfinished wipe a
  * hold that finishes it leads on as any wipe does.
  *
+ * [launch] takes the restored state out of the state keeper and alone decides whether it may be used or saved: not
+ * without a graph, not while a wipe runs, and never across a wipe.
+ *
  * After a wipe the app does not quit (Apple forbids it, and App Review rejects apps that do): the radio of the old
  * graph is switched off and its database sealed before the files go, a new graph is built over the same secret store,
  * and [launch] shows a new root on C1. The old graph's mesh runtime and repositories stay in memory until the
@@ -111,10 +114,11 @@ class AppRoot(private val lifecycle: Lifecycle, radio: () -> BleRadio, private v
         radios.next()
         databases.next()
         val fresh = newGraph()
-        start = AppStart.Ready(fresh)
+        val ready = AppStart.Ready(fresh)
+        start = ready
         debugLinks = BuildMode.debugLinks(fresh)
-        // The old root is destroyed with its saved state; the new one starts on C1.
-        launch.showApp(fresh.rootComponentFactory)
+        // The old root is destroyed with its saved state; the new one starts on C1 and is the one saved from now on.
+        launch.showApp(ready.launch)
         fresh.identityRepository
     }
 }

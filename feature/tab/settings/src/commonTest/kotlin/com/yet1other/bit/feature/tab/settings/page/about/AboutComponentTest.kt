@@ -21,6 +21,10 @@ class AboutComponentTest {
         override suspend fun setTypingIndicator(on: Boolean) = Unit
         override val liveHistory = MutableStateFlow(LiveHistory.ClearOnLeave)
         override suspend fun setLiveHistory(history: LiveHistory) = Unit
+        override val meshOn = MutableStateFlow(true)
+        override suspend fun setMeshOn(on: Boolean) {
+            meshOn.value = on
+        }
         override val about = AboutInfo("1.2.3", 4)
     }
 

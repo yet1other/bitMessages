@@ -47,7 +47,6 @@ internal class SettingsStoreFactory(
         override fun executeIntent(intent: SettingsStore.Intent) {
             when (intent) {
                 SettingsStore.Intent.ToggleFingerprint -> dispatch(SettingsStore.Msg.FingerprintToggled)
-                is SettingsStore.Intent.SelectTheme -> scope.launch { settings.setTheme(intent.mode) }
             }
         }
     }

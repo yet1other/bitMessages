@@ -122,7 +122,6 @@ import com.yet1other.bit.ui.screens.tab.settings.component.SettingsRowMinHeight
 import com.yet1other.bit.ui.screens.tab.settings.component.settingsButtonShapes
 import com.yet1other.bit.ui.screens.tab.settings.dialog.nickname.EditNicknameDialog
 import com.yet1other.bit.ui.screens.tab.settings.dialog.qr.MyQrCodeDialog
-import com.yet1other.bit.ui.screens.tab.settings.dialog.theme.ThemeDialog
 import com.yet1other.bit.ui.screens.tab.settings.sheet.photo.ProfilePhotoSheet
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -205,7 +204,6 @@ internal fun SettingsContent(
             when (dialog) {
                 is SettingsComponent.Dialog.MyQrCode -> MyQrCodeDialog(dialog.component)
                 is SettingsComponent.Dialog.EditNickname -> EditNicknameDialog(dialog.component)
-                is SettingsComponent.Dialog.Theme -> ThemeDialog(dialog.component)
             }
         }
 
@@ -365,7 +363,7 @@ private fun FingerprintButton(fingerprint: String, open: Boolean, onToggle: () -
     }
 }
 
-/** One row of the main group with the summary the design gives it. Appearance opens a dialog: no chevron. */
+/** One row of the main group with the summary the design gives it. */
 @Composable
 private fun SettingsRowItem(
     row: SettingsRow,
@@ -434,6 +432,7 @@ private fun SettingsRowItem(
                     ),
                 )
             },
+            trailingContent = chevron,
         )
 
         is SettingsRow.About -> SettingsNavRow(
@@ -499,8 +498,9 @@ private val SettingsRow.page: SettingsComponent.Page?
     get() = when (this) {
         is SettingsRow.Privacy -> SettingsComponent.Page.Privacy
         is SettingsRow.ChatsAndMedia -> SettingsComponent.Page.ChatsAndMedia
+        is SettingsRow.Appearance -> SettingsComponent.Page.Appearance
         is SettingsRow.About -> SettingsComponent.Page.About
-        is SettingsRow.Notifications, is SettingsRow.Network, is SettingsRow.Appearance -> null
+        is SettingsRow.Notifications, is SettingsRow.Network -> null
     }
 
 /** "History 7 days · Outbox 72 h"; while neither exists, the Live area history alone. */

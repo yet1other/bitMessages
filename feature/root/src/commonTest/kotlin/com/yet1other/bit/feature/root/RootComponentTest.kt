@@ -12,6 +12,11 @@ import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.domain.identity.MyIdentity
 import com.yet1other.bit.domain.settings.AboutInfo
 import com.yet1other.bit.domain.settings.LiveHistory
+import com.yet1other.bit.domain.settings.Appearance
+import com.yet1other.bit.domain.settings.AppearanceRepository
+import com.yet1other.bit.domain.settings.ChatBackground
+import com.yet1other.bit.domain.settings.ColorPalette
+import com.yet1other.bit.domain.settings.MessageTextSize
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.onboarding.PreviewOnboardingComponent
@@ -26,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -67,7 +73,23 @@ class RootComponentTest {
         override suspend fun setLiveHistory(history: LiveHistory) {
             liveHistory.value = history
         }
+        override val meshOn = MutableStateFlow(true)
+        override suspend fun setMeshOn(on: Boolean) {
+            meshOn.value = on
+        }
         override val about = AboutInfo("1.0", 1)
+    }
+
+    private val appearanceFlow = MutableStateFlow(Appearance())
+    private val appearance = object : AppearanceRepository {
+        override val appearance: Flow<Appearance> = appearanceFlow
+        override suspend fun setPalette(palette: ColorPalette) = appearanceFlow.update { it.copy(palette = palette) }
+        override suspend fun setWallpaperColors(on: Boolean) = appearanceFlow.update { it.copy(wallpaperColors = on) }
+        override suspend fun setPureBlack(on: Boolean) = appearanceFlow.update { it.copy(pureBlack = on) }
+        override suspend fun setMessageTextSize(size: MessageTextSize) =
+            appearanceFlow.update { it.copy(messageTextSize = size) }
+        override suspend fun setChatBackground(background: ChatBackground) =
+            appearanceFlow.update { it.copy(chatBackground = background) }
     }
 
     private var tabsCreated = 0
@@ -89,6 +111,7 @@ class RootComponentTest {
         ),
         identity = identity,
         settings = settings,
+        appearance = appearance,
         wipe = wipe,
     )(DefaultComponentContext(LifecycleRegistry()))
 
@@ -165,6 +188,16 @@ class RootComponentTest {
         val root = root()
         themeFlow.value = ThemeMode.Dark
         assertEquals(ThemeMode.Dark, root.theme.value)
+    }
+
+    @Test
+    fun theAppearanceFollowsTheSettings() {
+        val root = root()
+        assertEquals(Appearance(), root.appearance.value)
+
+        val chosen = Appearance(ColorPalette.Pink, pureBlack = true, chatBackground = ChatBackground.Aurora)
+        appearanceFlow.value = chosen
+        assertEquals(chosen, root.appearance.value)
     }
 
     private class FakeTabComponent : TabComponent {

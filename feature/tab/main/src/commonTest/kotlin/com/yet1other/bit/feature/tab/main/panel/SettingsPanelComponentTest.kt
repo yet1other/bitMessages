@@ -8,6 +8,10 @@ import com.yet1other.bit.feature.tab.main.panel.settings.DefaultSettingsPanelCom
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
 import com.yet1other.bit.feature.tab.settings.page.about.PreviewAboutComponent
+import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
+import com.yet1other.bit.feature.tab.settings.page.appearance.PreviewAppearanceComponent
+import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
+import com.yet1other.bit.feature.tab.settings.page.backgrounds.PreviewChatBackgroundsComponent
 import com.yet1other.bit.feature.tab.settings.list.PreviewSettingsComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
@@ -29,6 +33,8 @@ class SettingsPanelComponentTest {
     private var licensesBack: (() -> Unit)? = null
     private var privacyOutput: ((PrivacyComponent.Output) -> Unit)? = null
     private var chatsAndMediaOutput: ((ChatsAndMediaComponent.Output) -> Unit)? = null
+    private var appearanceOutput: ((AppearanceComponent.Output) -> Unit)? = null
+    private var backgroundsOutput: ((ChatBackgroundsComponent.Output) -> Unit)? = null
     private val panelOutputs = mutableListOf<SettingsPanelComponent.Output>()
 
     private fun panel(): SettingsPanelComponent =
@@ -36,8 +42,10 @@ class SettingsPanelComponentTest {
             settings = { _, onOutput -> settingsOutput = onOutput; PreviewSettingsComponent() },
             privacy = { _, onOutput -> privacyOutput = onOutput; PreviewPrivacyComponent() },
             chatsAndMedia = { _, onOutput -> chatsAndMediaOutput = onOutput; PreviewChatsAndMediaComponent() },
+            appearance = { _, onOutput -> appearanceOutput = onOutput; PreviewAppearanceComponent() },
             about = { _, onOutput -> aboutOutput = onOutput; PreviewAboutComponent() },
             licenses = { _, onBack -> licensesBack = onBack; PreviewLicensesComponent() },
+            backgrounds = { _, onOutput -> backgroundsOutput = onOutput; PreviewChatBackgroundsComponent() },
         )(DefaultComponentContext(LifecycleRegistry().apply { resume() }, backHandler = back)) { panelOutputs += it }
 
     @Test
@@ -87,6 +95,38 @@ class SettingsPanelComponentTest {
 
         assertNull(panel.panels.value.extra)
         assertIs<SettingsPanelComponent.Details.Privacy>(panel.panels.value.details?.instance)
+    }
+
+    @Test
+    fun appearanceOpensAsTheDetailsAndItsBackClosesIt() {
+        val panel = panel()
+        settingsOutput!!(SettingsComponent.Output.OpenPage(SettingsComponent.Page.Appearance))
+
+        val details = panel.panels.value.details?.instance
+        assertIs<SettingsPanelComponent.Details.Appearance>(details)
+        assertEquals(SettingsComponent.Page.Appearance, details.page)
+
+        appearanceOutput!!(AppearanceComponent.Output.Back)
+        assertNull(panel.panels.value.details)
+    }
+
+    @Test
+    fun backgroundsOpenFromAppearanceAndSettingOneReturnsToAppearance() {
+        val panel = panel()
+        settingsOutput!!(SettingsComponent.Output.OpenPage(SettingsComponent.Page.Appearance))
+        appearanceOutput!!(AppearanceComponent.Output.OpenBackgrounds)
+
+        assertIs<SettingsPanelComponent.Extra.Backgrounds>(panel.panels.value.extra?.instance)
+        assertIs<SettingsPanelComponent.Details.Appearance>(panel.panels.value.details?.instance)
+
+        backgroundsOutput!!(ChatBackgroundsComponent.Output.BackgroundSet)
+        assertNull(panel.panels.value.extra)
+        assertIs<SettingsPanelComponent.Details.Appearance>(panel.panels.value.details?.instance)
+
+        appearanceOutput!!(AppearanceComponent.Output.OpenBackgrounds)
+        backgroundsOutput!!(ChatBackgroundsComponent.Output.Back)
+        assertNull(panel.panels.value.extra)
+        assertIs<SettingsPanelComponent.Details.Appearance>(panel.panels.value.details?.instance)
     }
 
     @Test

@@ -7,7 +7,6 @@ import com.yet1other.bit.domain.settings.LiveHistory
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.tab.settings.dialog.nickname.EditNicknameComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent
-import com.yet1other.bit.feature.tab.settings.dialog.theme.ThemeComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.sheet.photo.ProfilePhotoComponent
 import kotlinx.serialization.Serializable
@@ -17,7 +16,8 @@ import kotlinx.serialization.Serializable
  * phone" note, one group of rows ([Model.rows]) and Emergency wipe in a group of its own.
  *
  * A row is in [Model.rows] only when its page or dialog exists: the Default has Privacy and security (page: read
- * receipts and typing), Chats and media (page: the Live area history), Appearance (Theme dialog) and About (page).
+ * receipts and typing), Chats and media (page: the Live area history), Appearance (page: theme, colour, chat background and
+ * text size) and About (page).
  * Notifications and Network have contract and Preview pages (page/notifications, page/network) and join with their
  * milestones; Emergency wipe opens C11 (feature:wipe, M9). [PreviewSettingsComponent] draws every row.
  *
@@ -48,7 +48,6 @@ interface SettingsComponent {
 
     fun onChatsAndMediaClicked()
 
-    /** Appearance has one setting, so it opens the Theme dialog, not a subpage. */
     fun onAppearanceClicked()
 
     fun onAboutClicked()
@@ -62,7 +61,7 @@ interface SettingsComponent {
 
     /** The settings subpages that have a Default. */
     @Serializable
-    enum class Page { Privacy, ChatsAndMedia, About }
+    enum class Page { Privacy, ChatsAndMedia, Appearance, About }
 
     data class Model(
         val nickname: String,
@@ -118,7 +117,6 @@ interface SettingsComponent {
     sealed interface Dialog {
         class MyQrCode(val component: MyQrCodeComponent) : Dialog
         class EditNickname(val component: EditNicknameComponent) : Dialog
-        class Theme(val component: ThemeComponent) : Dialog
     }
 
     sealed interface Sheet {

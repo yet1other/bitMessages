@@ -1,0 +1,10 @@
+<!-- Chat background layer "signals_1", drawn for BitMessage (design canvas, Appearance). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="390dp"
+    android:height="844dp"
+    android:viewportWidth="390"
+    android:viewportHeight="844">
+  <path
+      android:pathData="M-505 560 a700 700 0 1 0 1400 0 a700 700 0 1 0 -1400 0Z"
+      android:fillColor="#FF000000"/>
+</vector>

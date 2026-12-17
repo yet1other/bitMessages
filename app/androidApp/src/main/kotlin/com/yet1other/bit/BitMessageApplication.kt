@@ -24,7 +24,8 @@ class BitMessageApplication : Application() {
 
     /**
      * After an emergency wipe: a new process on C1. The old one holds the wiped identity in memory and a mesh runtime
-     * that has no stop yet, so it ends here; MeshService is START_NOT_STICKY and already stopped.
+     * that has no stop yet, so it ends here. MeshService was stopped at the start of the wipe; if the system still
+     * restarts it (sticky), the new process finds no identity and the service stops at once.
      */
     private fun restart() {
         startActivity(Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)))

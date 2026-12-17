@@ -17,10 +17,21 @@ import kotlinx.coroutines.runBlocking
  * debug links.
  */
 sealed interface AppStart {
-    class Ready(val graph: AppGraph) : AppStart
+    /**
+     * What the top of the component tree shows for this start. The platform makes [LaunchComponent] from it and
+     * renders it; the root component is made only inside the tree, and only when there is a graph.
+     */
+    val launch: LaunchComponent.Start
+
+    /** [restoresState] is false after a resumed wipe that finished: the system's saved state is the wiped identity's. */
+    class Ready(val graph: AppGraph, val restoresState: Boolean = true) : AppStart {
+        override val launch get() = LaunchComponent.Start.Ready(graph.rootComponentFactory, graph.wipeService.state, restoresState)
+    }
 
     /** Installing an older build over a newer database: the file is left exactly as it is. */
-    data object DatabaseNewer : AppStart
+    data object DatabaseNewer : AppStart {
+        override val launch get() = LaunchComponent.Start.DatabaseNewer
+    }
 
     /**
      * An unfinished emergency wipe failed again: only C11's "Wipe did not finish", which cannot be left, over the same
@@ -28,19 +39,10 @@ sealed interface AppStart {
      * The marker stays until then, so a relaunch ends here too, or finishes the wipe. No graph also means no new
      * `app.db`, whose absence tells the retry to leave the kept Saved messages alone (ADR-052, wipe rule 4).
      */
-    class WipeUnfinished(val wipe: WipeComponent.Factory) : AppStart
-}
-
-/**
- * What the top of the component tree shows for this start. The platform makes [LaunchComponent] from it and renders
- * it; the root component is made only inside the tree, and only when there is a graph.
- */
-val AppStart.launch: LaunchComponent.Start
-    get() = when (this) {
-        is AppStart.Ready -> LaunchComponent.Start.Ready(graph.rootComponentFactory)
-        is AppStart.WipeUnfinished -> LaunchComponent.Start.WipeUnfinished(wipe)
-        AppStart.DatabaseNewer -> LaunchComponent.Start.DatabaseNewer
+    class WipeUnfinished(val wipe: WipeComponent.Factory) : AppStart {
+        override val launch get() = LaunchComponent.Start.WipeUnfinished(wipe)
     }
+}
 
 /**
  * The launch on every platform (architecture §7.5): an unfinished wipe first, then the database [check], then the graph.
@@ -54,16 +56,21 @@ internal fun launchApp(
     check: () -> DatabaseVersionCheck,
     createGraph: () -> AppGraph,
 ): AppStart {
-    if (runBlocking { wipe.resumeIfMarked() }) {
+    val resumed = runBlocking { wipe.resumeIfMarked() }
+    if (resumed) {
         radios.next()
         databases.next()
     }
     if (wipe.state.value is WipeState.Failed) return AppStart.WipeUnfinished(wipeComponentFactory(wipe))
-    return startApp(check(), createGraph)
+    return startApp(check(), restoresState = !resumed, createGraph)
 }
 
 /** [createGraph] runs only when the database can be opened. */
-internal fun startApp(check: DatabaseVersionCheck, createGraph: () -> AppGraph): AppStart = when (check) {
+internal fun startApp(
+    check: DatabaseVersionCheck,
+    restoresState: Boolean = true,
+    createGraph: () -> AppGraph,
+): AppStart = when (check) {
     is DatabaseVersionCheck.NewerThanApp -> AppStart.DatabaseNewer
-    DatabaseVersionCheck.CanOpen -> AppStart.Ready(createGraph())
+    DatabaseVersionCheck.CanOpen -> AppStart.Ready(createGraph(), restoresState)
 }

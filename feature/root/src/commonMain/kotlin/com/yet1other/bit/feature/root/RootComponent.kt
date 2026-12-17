@@ -5,6 +5,7 @@ import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackHandlerOwner
+import com.yet1other.bit.domain.settings.Appearance
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.onboarding.OnboardingComponent
 import com.yet1other.bit.feature.tab.main.tab.TabComponent
@@ -20,8 +21,11 @@ import com.yet1other.bit.feature.wipe.WipeComponent
 interface RootComponent : BackHandlerOwner {
     val stack: Value<ChildStack<*, Child>>
 
-    /** C10 Appearance. */
+    /** C20 Appearance: System, Light or Dark. */
     val theme: Value<ThemeMode>
+
+    /** C20 Appearance: palette, wallpaper colours, pure black, message text size and chat background. */
+    val appearance: Value<Appearance>
 
     fun onBackClicked()
 

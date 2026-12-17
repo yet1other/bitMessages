@@ -71,6 +71,7 @@ import com.yet1other.bit.resources.ic_close
 import com.yet1other.bit.resources.ic_keyboard_arrow_down
 import com.yet1other.bit.resources.ic_reply
 import com.yet1other.bit.ui.common.CircleIconButton
+import com.yet1other.bit.ui.common.messageTextStyle
 import com.yet1other.bit.ui.common.rememberAppMotion
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
@@ -175,7 +176,7 @@ internal fun SenderHeader(
 internal fun IncomingBubble(text: String, joinNext: Boolean, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyLarge,
+        style = messageTextStyle(),
         color = GroupBubbleDefaults.contentColor(mine = false),
         modifier = modifier
             .widthIn(max = GroupBubbleDefaults.MaxWidth)
@@ -208,7 +209,7 @@ internal fun OwnBubble(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides GroupBubbleDefaults.contentColor(mine = true)) {
-            Text(text, style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = messageTextStyle())
             Row(
                 modifier = Modifier.align(Alignment.End),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

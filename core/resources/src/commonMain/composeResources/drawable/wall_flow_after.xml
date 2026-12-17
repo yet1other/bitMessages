@@ -1,0 +1,28 @@
+<!-- Chat background layer "flow_after", drawn for BitMessage (design canvas, Appearance). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="390dp"
+    android:height="844dp"
+    android:viewportWidth="390"
+    android:viewportHeight="844">
+  <path
+      android:pathData="M 110 502 Q 113.2 516.8 128 520 Q 113.2 523.2 110 538 Q 106.8 523.2 92 520 Q 106.8 516.8 110 502Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M 270 80 Q 271.8 88.2 280 90 Q 271.8 91.8 270 100 Q 268.2 91.8 260 90 Q 268.2 88.2 270 80Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M 350 422 Q 351.4 428.6 358 430 Q 351.4 431.4 350 438 Q 348.6 431.4 342 430 Q 348.6 428.6 350 422Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M 40 83 Q 41.3 88.7 47 90 Q 41.3 91.3 40 97 Q 38.7 91.3 33 90 Q 38.7 88.7 40 83Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M195 760 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M219 772 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M156 180 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0Z"
+      android:fillColor="#FF000000"/>
+</vector>

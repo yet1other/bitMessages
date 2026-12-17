@@ -40,6 +40,7 @@ import com.yet1other.bit.feature.chat.ChatComponent.Transfer
 import com.yet1other.bit.feature.chat.ChatComponent.Transport
 import com.yet1other.bit.feature.chat.MessageStatus
 import com.yet1other.bit.resources.*
+import com.yet1other.bit.ui.common.messageTextStyle
 import com.yet1other.bit.ui.common.rememberAppMotion
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -130,7 +131,7 @@ internal fun MessageBubble(
                         val text = remember(body.text, searchQuery, match, linksEnabled) {
                             searchHighlighted(body.text, searchQuery, match).let { if (linksEnabled) it.withLinks(links) else it }
                         }
-                        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.clearAndSetSemantics { })
+                        Text(text, style = messageTextStyle(), modifier = Modifier.clearAndSetSemantics { })
                         BubbleTimeRow(time, status, Modifier.align(Alignment.End))
                     }
                     is Body.File -> {

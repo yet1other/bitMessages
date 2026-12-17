@@ -1,0 +1,46 @@
+<!-- Chat background layer "signals_after", drawn for BitMessage (design canvas, Appearance). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="390dp"
+    android:height="844dp"
+    android:viewportWidth="390"
+    android:viewportHeight="844">
+  <path
+      android:pathData="M135 474 a60 60 0 1 0 120 0 a60 60 0 1 0 -120 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="3"/>
+  <path
+      android:pathData="M85 474 a110 110 0 1 0 220 0 a110 110 0 1 0 -220 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="3"
+      android:strokeAlpha="0.85"/>
+  <path
+      android:pathData="M25 474 a170 170 0 1 0 340 0 a170 170 0 1 0 -340 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2.6"
+      android:strokeAlpha="0.7"/>
+  <path
+      android:pathData="M-45 474 a240 240 0 1 0 480 0 a240 240 0 1 0 -480 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2.2"
+      android:strokeAlpha="0.55"/>
+  <path
+      android:pathData="M-125 474 a320 320 0 1 0 640 0 a320 320 0 1 0 -640 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.8"
+      android:strokeAlpha="0.42"/>
+  <path
+      android:pathData="M-215 474 a410 410 0 1 0 820 0 a410 410 0 1 0 -820 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.4"
+      android:strokeAlpha="0.3"/>
+  <path
+      android:pathData="M-315 474 a510 510 0 1 0 1020 0 a510 510 0 1 0 -1020 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.1"
+      android:strokeAlpha="0.22"/>
+  <path
+      android:pathData="M-425 474 a620 620 0 1 0 1240 0 a620 620 0 1 0 -1240 0Z"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="0.9"
+      android:strokeAlpha="0.15"/>
+</vector>

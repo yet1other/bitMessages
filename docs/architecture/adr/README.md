@@ -49,3 +49,4 @@ developer's other agents (Claude Duet) propose ADRs from 050 up, so two branches
 | [039](039-wipe-interim.md) | Emergency wipe with a radio fence and an identity overwrite until a runtime stop and a vault wipe exist | Accepted 2026-12-15 (M9) as interim, not device-verified |
 | [040](040-voice-note-format.md) | Voice notes: AAC-LC .m4a at 16 kbit/s, with a codec field for later codecs | Decided 2026-12-15, not device-verified |
 | [052](052-saved-messages.md) | Saved messages: a chat that never leaves the phone; what an emergency wipe keeps, in a store with its own key | Accepted 2026-12-16 (PR 18), its own store and key come with `KeyVault.wipeAll()`, not device-verified |
+| [054](054-android-background-restart.md) | The Android mesh service comes back after a kill, a reboot or an update; the mesh setting | Proposed 2026-12-16, host-tested, not device-verified |

@@ -16,17 +16,19 @@ import org.jetbrains.compose.resources.getString
 
 /**
  * Keeps the process running in the background while the mesh is on (architecture §7.3), with an ongoing
- * notification. It owns neither the mesh nor the graph; [MeshServiceHost] decides when it runs. Not restarted after
- * a kill. Without POST_NOTIFICATIONS the service runs and the system hides the notification.
+ * notification. It owns neither the mesh nor the graph; [MeshServiceHost] decides when it runs. Sticky: after a kill
+ * the system starts it again with no intent, and it stays only if the mesh can run (see [MeshServiceHost.onStartCommand]).
+ * The notification says only that the mesh is on: no names, messages, peers or counts. Without POST_NOTIFICATIONS the
+ * service runs and the system hides the notification.
  */
 internal class MeshService : Service() {
     private val host get() = (application as BitMessageApplication).meshService
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        host.onStartCommand(this, startId) {
+        host.onStartCommand(this, startId, restarted = intent == null) {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onDestroy() {

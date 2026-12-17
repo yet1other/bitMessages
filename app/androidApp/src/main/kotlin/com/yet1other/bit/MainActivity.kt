@@ -26,7 +26,8 @@ class MainActivity : ComponentActivity() {
 
         // The tree picks the screen (LaunchComponent): without a graph, C11 alone or the newer-database screen, and a
         // recreated activity lands on the same one. Retained across configuration changes; back presses reach the
-        // stack through its back handler.
+        // stack through its back handler. LaunchComponent also drops a saved instance state from before a wipe: the
+        // system keeps one when the process dies, or cannot start the activity again, during or after the wipe.
         val launch = retainedComponent { context -> launchComponent(context, app.start.launch) }
         this.launch = launch
         setContent { LaunchContent(launch) }

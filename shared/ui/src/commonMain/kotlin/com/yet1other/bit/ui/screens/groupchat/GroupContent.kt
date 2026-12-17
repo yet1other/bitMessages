@@ -44,7 +44,9 @@ import com.yet1other.bit.resources.group_empty_in_area
 import com.yet1other.bit.resources.group_empty_title
 import com.yet1other.bit.resources.group_scroll_latest
 import com.yet1other.bit.resources.ic_group
+import com.yet1other.bit.ui.common.ChatWallpaper
 import com.yet1other.bit.ui.common.EmptyState
+import com.yet1other.bit.ui.common.LocalChatBackground
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.screens.groupchat.component.GroupBanner
 import com.yet1other.bit.ui.screens.groupchat.component.GroupComposer
@@ -146,6 +148,7 @@ private fun GroupChat(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Box(Modifier.fillMaxSize()) {
+            ChatWallpaper(LocalChatBackground.current, Modifier.matchParentSize())
             if (model.messages.isEmpty()) {
                 EmptyState(
                     title = stringResource(Res.string.group_empty_title),

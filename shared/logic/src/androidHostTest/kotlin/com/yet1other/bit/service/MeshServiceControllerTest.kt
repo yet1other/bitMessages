@@ -105,4 +105,45 @@ class MeshServiceControllerTest {
         update()
         assertEquals(2, starts)
     }
+
+    @Test
+    fun aStartFromTheBackgroundKeepsTheServiceUntilTheMeshStops() {
+        controller.startFromBackground()
+        assertEquals(1, starts)
+        assertTrue(controller.wanted)
+
+        // No activity: the mesh running in the background keeps the service, and so does opening the app.
+        update(foreground = false)
+        update()
+        assertEquals(1, starts)
+        assertEquals(0, stops)
+
+        update(running = false)
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun aRefusedStartFromTheBackgroundIsNotRetriedThere() {
+        refusal = IllegalStateException("not allowed")
+        controller.startFromBackground()
+        assertFalse(controller.wanted)
+
+        refusal = null
+        update(foreground = false)
+        assertEquals(1, starts, "no retry in the background")
+        update()
+        assertEquals(2, starts, "the next time the app opens, it starts as usual")
+    }
+
+    @Test
+    fun anAdoptedStickyRestartIsKeptAndStoppedWithTheMesh() {
+        controller.adopt()
+        assertTrue(controller.wanted)
+        update(foreground = false)
+        assertEquals(0, starts)
+        assertEquals(0, stops)
+
+        update(running = false, foreground = false)
+        assertEquals(1, stops)
+    }
 }

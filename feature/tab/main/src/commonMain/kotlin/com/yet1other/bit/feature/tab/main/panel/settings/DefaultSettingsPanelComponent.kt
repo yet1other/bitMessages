@@ -11,6 +11,8 @@ import com.arkivanov.decompose.value.Value
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Details
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Extra
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
+import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
+import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Page
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
@@ -25,8 +27,10 @@ internal class DefaultSettingsPanelComponent(
     private val settings: SettingsComponent.Factory,
     private val privacy: PrivacyComponent.Factory,
     private val chatsAndMedia: ChatsAndMediaComponent.Factory,
+    private val appearance: AppearanceComponent.Factory,
     private val about: AboutComponent.Factory,
     private val licenses: LicensesComponent.Factory,
+    private val backgrounds: ChatBackgroundsComponent.Factory,
     private val onOutput: (SettingsPanelComponent.Output) -> Unit,
 ) : SettingsPanelComponent, ComponentContext by componentContext {
 
@@ -50,12 +54,23 @@ internal class DefaultSettingsPanelComponent(
                             }
                         },
                     )
+                    Page.Appearance -> Details.Appearance(appearance(context, ::onAppearanceOutput))
                     Page.About -> Details.About(about(context, ::onAboutOutput))
                 }
             },
             extraFactory = { config, context ->
                 when (config) {
                     ExtraConfig.Licenses -> Extra.Licenses(licenses(context, onBack = ::onBackClicked))
+                    ExtraConfig.Backgrounds -> Extra.Backgrounds(
+                        backgrounds(context) { output ->
+                            when (output) {
+                                // Back to Appearance either way; it confirms a background that was set.
+                                ChatBackgroundsComponent.Output.Back,
+                                ChatBackgroundsComponent.Output.BackgroundSet,
+                                -> onBackClicked()
+                            }
+                        },
+                    )
                 }
             },
         )
@@ -83,6 +98,14 @@ internal class DefaultSettingsPanelComponent(
         }
     }
 
+    private fun onAppearanceOutput(output: AppearanceComponent.Output) {
+        when (output) {
+            AppearanceComponent.Output.Back -> onBackClicked()
+            AppearanceComponent.Output.OpenBackgrounds ->
+                navigate { it.copy(details = Page.Appearance, extra = ExtraConfig.Backgrounds) }
+        }
+    }
+
     override fun setMode(mode: ChildPanelsMode) = navigation.setMode(mode)
 
     override fun onBackClicked() =
@@ -93,7 +116,7 @@ internal class DefaultSettingsPanelComponent(
     }
 
     @Serializable
-    private enum class ExtraConfig { Licenses }
+    private enum class ExtraConfig { Licenses, Backgrounds }
 }
 
 @Inject
@@ -101,12 +124,16 @@ internal class DefaultSettingsPanelComponentFactory(
     private val settings: SettingsComponent.Factory,
     private val privacy: PrivacyComponent.Factory,
     private val chatsAndMedia: ChatsAndMediaComponent.Factory,
+    private val appearance: AppearanceComponent.Factory,
     private val about: AboutComponent.Factory,
     private val licenses: LicensesComponent.Factory,
+    private val backgrounds: ChatBackgroundsComponent.Factory,
 ) : SettingsPanelComponent.Factory {
     override fun invoke(
         componentContext: ComponentContext,
         onOutput: (SettingsPanelComponent.Output) -> Unit,
     ): SettingsPanelComponent =
-        DefaultSettingsPanelComponent(componentContext, settings, privacy, chatsAndMedia, about, licenses, onOutput)
+        DefaultSettingsPanelComponent(
+            componentContext, settings, privacy, chatsAndMedia, appearance, about, licenses, backgrounds, onOutput,
+        )
 }

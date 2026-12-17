@@ -71,4 +71,18 @@ class SettingsRepositoryTest {
         assertEquals("clear_on_leave", values.value["live_history"])
         assertEquals(emptyList(), messageCalls, "switching touches no messages")
     }
+
+    @Test
+    fun theMeshIsOnUntilTurnedOffAndOffIsStored() = runTest {
+        assertTrue(repository.meshOn.first(), "no row: on")
+
+        repository.setMeshOn(false)
+        assertEquals("off", values.value["mesh"])
+        assertFalse(repository.meshOn.first())
+        assertFalse(DefaultSettingsRepository(settingDao, messageDao, AppVersion("1.0")).meshOn.first(), "read again after a restart")
+
+        repository.setMeshOn(true)
+        assertTrue(repository.meshOn.first())
+        assertEquals(emptyList(), messageCalls, "the mesh setting deletes nothing")
+    }
 }

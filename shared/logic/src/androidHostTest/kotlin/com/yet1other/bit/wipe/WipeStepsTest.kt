@@ -19,7 +19,6 @@ import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.domain.saved.SavedItem
 import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.settings.AppVersion
-import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.domain.wipe.WipeService
 import com.yet1other.bit.domain.wipe.WipeState
@@ -45,6 +44,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -74,6 +74,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * The emergency wipe end to end on the host: a real graph over a database file and a secret store, an identity and a
@@ -98,6 +99,11 @@ class WipeStepsTest {
 
     @AfterTest
     fun tearDown() {
+        // A graph's repository scopes outlive the test: a settings write notifies their flows, which query again
+        // on Dispatchers.Default. Cut them off as a wipe does before the files go, or a late query fails to open
+        // the deleted file and the next test fails on that leaked exception.
+        databases.seal()
+        runBlocking { databases.awaitIdle() }
         dir.deleteRecursively()
     }
 
@@ -281,6 +287,19 @@ class WipeStepsTest {
         databases.next()
         assertIs<AppStart.Ready>(launch(DefaultWipeService(marker, steps(), backgroundScope) {}))
         assertRestored("Gate code 4417")
+    }
+
+    @Test
+    fun only_the_launch_that_finished_the_wipe_refuses_the_state_the_system_saved_before_it() = runTest {
+        marker.write()
+
+        val resumed = launch(DefaultWipeService(marker, steps(), backgroundScope) {})
+        assertFalse(marker.exists())
+        assertFalse(assertIs<AppStart.Ready>(resumed).launch.restoresState)
+
+        databases.next()
+        val normal = launch(DefaultWipeService(marker, steps(), backgroundScope) {})
+        assertTrue(assertIs<AppStart.Ready>(normal).launch.restoresState)
     }
 
     private fun launch(service: DefaultWipeService): AppStart = launchApp(
@@ -521,7 +540,6 @@ class WipeStepsTest {
 internal interface WipeTestGraph : AppGraph {
     val chatRepository: ChatRepository
     val savedMessages: SavedMessagesRepository
-    val settingsRepository: SettingsRepository
 
     @Provides
     fun radio(): BleRadio = QuietRadio

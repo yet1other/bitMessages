@@ -3,7 +3,7 @@
   "name": "Material Symbols and Material Icons",
   "artifactVersion": "google/material-design-icons 10ecc14",
   "website": "https://github.com/google/material-design-icons",
-  "description": "The vector drawables in core/resources are Material Symbols Rounded, and the people icon is from Material Icons.",
+  "description": "The vector drawables in core/resources are Material Symbols Rounded, and the people icon is from Material Icons. The Doodles chat background is drawn from Material Symbols Rounded.",
   "licenses": [
     "Apache-2.0"
   ]
