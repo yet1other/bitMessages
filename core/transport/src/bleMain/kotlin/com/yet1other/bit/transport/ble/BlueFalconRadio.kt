@@ -120,6 +120,7 @@ class BlueFalconRadio(
         },
         stopEngine = { runCatching { engine.stopScanning() } },
         refreshMs = if (reportsOncePerScan) null else ScanLoop.REFRESH_MS,
+        windowMs = if (reportsOncePerScan) ScanLoop.IOS_WINDOW_MS else ScanLoop.WINDOW_MS,
     )
 
     @Volatile private var wantAdvertising = false
