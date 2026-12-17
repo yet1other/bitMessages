@@ -73,7 +73,9 @@ class SessionManager(
 ) : SessionLayer {
 
     private val self = PeerId.of(identity.peerId)
-    private val commands = Channel<Command>(COMMAND_QUEUE)
+
+    /** A send that nobody takes any more ([close]) is answered, or its caller would wait forever. */
+    private val commands = Channel<Command>(COMMAND_QUEUE) { (it as? Command.Send)?.reply?.complete(SessionSendResult.NoSession) }
 
     /** Oldest first. Bounded: peers with a link, peers the user wrote to, and [MAX_STRANGERS] others. */
     /** Entries now, for tests. */
@@ -137,6 +139,17 @@ class SessionManager(
     override fun doubt(peer: PeerId) {
         commands.trySend(Command.Doubt(peer))
     }
+
+    override fun close() {
+        commands.cancel()
+        ciphers().forEach(TransportCipher::destroy)
+        sessions.clear()
+        publishEstablished()
+    }
+
+    /** Everything that holds session keys. */
+    internal fun ciphers(): List<TransportCipher> =
+        sessions.values.flatMap { listOfNotNull(it.transport, it.previous, it.unconfirmed?.cipher, it.late?.cipher) }
 
     private class PeerSession(val peer: PeerId, val generation: Int) {
         /** The Ready link to the peer; null = over hops only, or not reported yet. */

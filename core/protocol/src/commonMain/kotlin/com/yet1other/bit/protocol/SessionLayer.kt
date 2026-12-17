@@ -28,6 +28,13 @@ interface SessionLayer {
      */
     fun doubt(peer: PeerId) = Unit
 
+    /**
+     * Ends every session of a run that is over and zeroes its session keys. Call it only once the scope of this layer
+     * is cancelled and joined: the keys have one owner. A [send] that still waits, or comes later, gets an answer and
+     * sends nothing. No default: an implementation with keys must not forget it.
+     */
+    fun close()
+
     /** Peers with an Established session: M2 reachability ("Nearby") and the lock icon. */
     val established: StateFlow<Set<PeerId>>
 
