@@ -232,7 +232,12 @@ class BlueFalconRadio(
 
     override fun stopAdvertising() {
         wantAdvertising = false
-        scope.launch { peripheralLock.withLock { runCatching { peripheral.stop() } } }
+        scope.launch {
+            peripheralLock.withLock {
+                // A start asked for since may have run before this: two launches keep no order.
+                if (!wantAdvertising) runCatching { peripheral.stop() }
+            }
+        }
     }
 
     private fun advertiseConfig() = AdvertiseConfig(
