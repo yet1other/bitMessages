@@ -87,6 +87,9 @@
 - Order of a stop: links close (1.7 s at most) while the stack still runs, then the run's coroutines are joined, then
   `DeliveryEngine.finish()` writes Sending back to Queued (0.2 s at most), then `SessionLayer.close()` zeroes the session keys.
 - The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
+- 2026-12-17 (review of `stop()`): a text is stored and offered under `sendLock`; the end of a run takes the same lock and
+  puts every `SENDING` row back to `QUEUED`. `SessionLayer.close()` also destroys handshakes in progress. The return of
+  `stop()` does not mean a silent radio (a full queue drains first, `core:transport`): the wipe cuts the radio first.
 
 ## Pitfalls
 - A command channel whose owner is cancelled leaves its callers waiting. `SessionManager.commands` answers undelivered sends
