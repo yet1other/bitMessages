@@ -56,7 +56,10 @@ data class LinkLimits(
     val silentAfterMs: Long = 45_000,
     /** The silence window while a written frame waits for its hop ack, from the end of that write (§8.1). */
     val ackSilentAfterMs: Long = 10_000,
+    /** A closing link hangs up at the latest this long after the close was asked for, whatever is still queued or being written. */
     val drainMs: Long = 2_000,
+    /** The end of [drainMs] that is kept for the LINK_CLOSE. */
+    val goodbyeMs: Long = 500,
 )
 
 /**
@@ -256,6 +259,8 @@ class DefaultLinkManager(
     /** A queued frame; [onWritten] runs when its last segment went to the radio. [ackId]: the packet a hop ack names. */
     private class Outgoing(val bytes: ByteArray, val onWritten: (() -> Unit)? = null, val ackId: Long? = null)
 
+    private enum class FrameResult { Written, OutOfTime, Failed }
+
     /** A packet that waits for its hop ack; [writtenAt] is null while its write runs. */
     private class AwaitedAck(val packetId: Long, var writtenAt: Long? = null)
 
@@ -272,7 +277,17 @@ class DefaultLinkManager(
         private val relayed = KChannel<Outgoing>(limits.relayQueue)
         private var closing = false
         private var closeReason: CloseReason? = null
+
+        /** While closing: no segment of a queued frame is written from here on. */
+        private var lastSegmentMs = Long.MAX_VALUE
+
+        /** Hung up or dropped: a write that still ends changes nothing, and none follows it. */
+        private var ended = false
+        private var deadline: Job? = null
         private var seq = 0
+
+        /** A queued frame is being written. */
+        private var writing = false
 
         /**
          * In write order. Like [ackWatch], used only on the link manager's serial scope. At most [MAX_AWAITED]: a
@@ -324,14 +339,24 @@ class DefaultLinkManager(
         }
 
         fun close(reason: CloseReason?) {
+            if (closing) return
             closing = true
             closeReason = reason
+            lastSegmentMs = clock.nowMs() + limits.drainMs - if (reason != null) limits.goodbyeMs else 0
             control.close()
             mesh.close()
+            // Its own coroutine: a write may never end.
+            deadline = scope.launch {
+                delay(limits.drainMs)
+                hangUp()
+                job.cancel()
+            }
         }
 
         fun drop() {
             closing = true
+            ended = true
+            deadline?.cancel()
             job.cancel()
             ackWatch?.cancel()
         }
@@ -344,24 +369,49 @@ class DefaultLinkManager(
                     if (awaited.size == MAX_AWAITED) awaited.removeAt(1)
                     awaited.addLast(it)
                 }
-                if (!writeFrame(next.first, next.second.bytes)) {
-                    offer(LinkEvent.Disconnected(ref))
-                    return
+                writing = true
+                val result = writeFrame(next.first, next.second.bytes, untilMs = { lastSegmentMs })
+                when (result) {
+                    FrameResult.Written -> writing = false
+                    FrameResult.OutOfTime -> break
+                    FrameResult.Failed -> {
+                        if (!ended) offer(LinkEvent.Disconnected(ref))
+                        return
+                    }
                 }
+                if (ended) return // the write ended after the hang-up: nobody knows whether it arrived
                 if (awaiting != null) {
                     awaiting.writtenAt = clock.nowMs()
                     if (ackWatch?.isActive != true) ackWatch = scope.launch { watchAcks() }
                 }
                 next.second.onWritten?.invoke()
             }
-            // Closing: queues drained (bounded by drainMs in nextFrame), say goodbye, hang up.
+            // Closing: the queues are empty or out of time. Say goodbye and hang up; [deadline] ends it if this takes too long.
             closeReason?.let { writeFrame(Channel.Control, ControlFrame.encode(ControlFrame.Close(it))) }
+            hangUp()
+        }
+
+        /**
+         * Ends the link, once. What is left in the queues was never written: its `onWritten` never runs, and whoever sent
+         * it learns from the end of the link (it left `links` when the close began) that it did not go.
+         */
+        private fun hangUp() {
+            if (ended) return
+            ended = true
+            deadline?.cancel()
+            val queued = listOf(control, mesh, flooded, relayed).sumOf { queue -> generateSequence { queue.tryReceive().getOrNull() }.count() }
+            val unsent = queued + if (writing) 1 else 0
+            if (unsent > 0) Log.i(TAG, "closed L${id.value} with $unsent frames not sent")
             radio.disconnect(ref)
             offer(LinkEvent.Drained(id))
         }
 
-        /** Control first, then our Mesh frames to the neighbor, then ours for others, then relayed ones (not drained on a close); a keepalive after [LinkLimits.keepAliveAfterMs] idle; null once closed and empty. */
+        /**
+         * Control first, then our Mesh frames to the neighbor, then ours for others, then relayed ones (not drained on a
+         * close); a keepalive after [LinkLimits.keepAliveAfterMs] idle; null once closing and empty or out of time.
+         */
         private suspend fun nextFrame(): Pair<Channel, Outgoing>? {
+            if (clock.nowMs() >= lastSegmentMs) return null
             control.tryReceive().getOrNull()?.let { return Channel.Control to it }
             mesh.tryReceive().getOrNull()?.let { return Channel.Mesh to it }
             if (closing) return null
@@ -375,21 +425,17 @@ class DefaultLinkManager(
                     flooded.onReceiveCatching { r -> r.getOrNull()?.let { Channel.Mesh to it } }
                     relayed.onReceiveCatching { r -> r.getOrNull()?.let { Channel.Mesh to it } }
                 }
-            } ?: if (closing) drainRest() else Channel.Control to Outgoing(ControlFrame.encode(ControlFrame.KeepAlive))
+            } ?: if (closing) nextFrame() else Channel.Control to Outgoing(ControlFrame.encode(ControlFrame.KeepAlive))
         }
 
-        private suspend fun drainRest(): Pair<Channel, Outgoing>? = withTimeoutOrNull(limits.drainMs) {
-            control.receiveCatching().getOrNull()?.let { Channel.Control to it }
-                ?: mesh.receiveCatching().getOrNull()?.let { Channel.Mesh to it }
-        }
-
-        private suspend fun writeFrame(channel: Channel, frame: ByteArray): Boolean {
-            val segments = Segments.split(channel, frame, maxSegment, seq)
-            seq = (seq + segments.size) and 0x3F
-            for (segment in segments) {
-                if (radio.write(ref, segment) != WriteResult.Sent) return false
+        /** [untilMs] is read before each segment: a close can begin in the middle of a frame. The neighbor drops a frame cut short. */
+        private suspend fun writeFrame(channel: Channel, frame: ByteArray, untilMs: () -> Long = { Long.MAX_VALUE }): FrameResult {
+            for (segment in Segments.split(channel, frame, maxSegment, seq)) {
+                if (ended || clock.nowMs() >= untilMs()) return FrameResult.OutOfTime
+                seq = (seq + 1) and 0x3F
+                if (radio.write(ref, segment) != WriteResult.Sent) return FrameResult.Failed
             }
-            return true
+            return FrameResult.Written
         }
     }
 

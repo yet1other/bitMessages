@@ -60,7 +60,10 @@ interface LinkManager : StateOwner<LinkManagerState, LinkEvent> {
     /** Starts scanning, advertising and the radio event loop. Idempotent. */
     fun start()
 
-    /** Closes every link (2 s drain) and stops the radio. */
+    /**
+     * Stops the radio and closes every link: each is hung up at the latest 2 s from now. A frame that was not written by then
+     * is not sent, and its `onWritten` never runs.
+     */
     fun stop()
 
     /**
