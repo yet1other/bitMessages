@@ -150,6 +150,32 @@ class BackgroundScanTest {
         assertTrue(engine.scans.size > before)
     }
 
+    @Test
+    fun aStoppedMeshNeitherScansNorConnectsAgain() = runTest {
+        // Stopped with a link up, and while the fresh scan after a lost link waits for the limit.
+        for (losses in listOf(0, 5)) {
+            val iphone = BackgroundIphone(this)
+            advanceTimeBy(5_000)
+            repeat(losses) {
+                iphone.engine.disconnect(iphone.engine.peripherals.value.first())
+                advanceTimeBy(1_100)
+            }
+            iphone.links.stop()
+            advanceTimeBy(2_000)
+            assertEquals(emptyMap(), iphone.links.state.value.links)
+            val scans = iphone.engine.scans.size
+            val connections = iphone.engine.connections.size
+
+            // The neighbor is still there and advertises.
+            advanceTimeBy(60 * 60_000)
+
+            assertEquals(false, iphone.engine.isScanning)
+            assertEquals(scans, iphone.engine.scans.size, "after $losses lost links")
+            assertEquals(connections, iphone.engine.connections.size)
+            assertTrue(iphone.engine.connections.all { it.second != null }, "${iphone.engine.connections}")
+        }
+    }
+
     // --- Android: the profile reaches the engine ----------------------------------------------------------
 
     @Test

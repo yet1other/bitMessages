@@ -2,6 +2,7 @@ package com.yet1other.bit.transport.link
 
 import com.yet1other.bit.common.state.MonotonicClock
 import com.yet1other.bit.common.state.RandomBytes
+import com.yet1other.bit.transport.BulkSendResult
 import com.yet1other.bit.transport.Channel
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.transport.SendResult
@@ -156,5 +157,97 @@ class LinkDrainTest {
     @Test
     fun anIdleLinkClosesAtOnce() = runTest {
         assertTrue(Pair(this).stop() < 100)
+    }
+
+    // --- a file on the link (ADR-049) ---------------------------------------------------------------------------
+
+    /** A file on its way to [Pair.to], with credit for all of it: each written frame brings the next. Its frames' numbers. */
+    private fun Pair.stream(): List<Int> {
+        val link = links.links.value.keys.single()
+        val went = mutableListOf<Int>()
+        var next = 0
+        fun fill() {
+            while (true) {
+                val n = next
+                if (links.sendBulk(link, PairAir.frame(n, 2_048)) { went += n; fill() } != BulkSendResult.Queued) return
+                next++
+            }
+        }
+        fill()
+        return went
+    }
+
+    @Test
+    fun aRunningFileDoesNotHoldTheClose() = runTest {
+        for (writeMs in listOf(8L, 60L, 200L, 1_000L)) {
+            val p = Pair(this)
+            p.air.central.writeMs = writeMs
+            var arrived = 0
+            backgroundScope.launch { p.to.links.bulk.collect { arrived++ } }
+            p.to.links.grantBulk(p.to.ready()!!, 1_000_000)
+            advanceTimeBy(100)
+            val went = p.stream()
+            advanceTimeBy(1_000) // in the middle of a frame of 12 segments: 2.4 s at 200 ms each
+            val before = went.size
+            p.stop()
+            assertTrue(went.size - before <= 1, "at most the frame being written: $before, then ${went.size}, at $writeMs ms")
+            assertEquals(went.size, arrived, "reported as written, and arrived")
+            p.air.central.writeMs = 8
+        }
+    }
+
+    @Test
+    fun aFileWhoseWriteNeverEndsIsCutOff() = runTest {
+        for (stuck in listOf<suspend () -> Unit>({ awaitCancellation() }, { withContext(NonCancellable) { delay(10_000) } })) {
+            val p = Pair(this)
+            p.to.links.grantBulk(p.to.ready()!!, 1_000_000)
+            advanceTimeBy(100)
+            p.radio.onWrite = stuck
+            val went = p.stream()
+            advanceTimeBy(100)
+            assertEquals(2_000, p.stop())
+            assertEquals(emptyList(), went)
+        }
+    }
+
+    @Test
+    fun aFileThatWaitsForCreditDoesNotHoldTheClose() = runTest {
+        val p = Pair(this)
+        val went = p.stream()
+        advanceTimeBy(1_000)
+        assertTrue(p.stop() < 100)
+        assertEquals(emptyList(), went)
+    }
+
+    @Test
+    fun thePhoneThatReceivesAFileClosesInTimeToo() = runTest {
+        val p = Pair(this)
+        var arrived = 0
+        backgroundScope.launch { p.to.links.bulk.collect { arrived++ } }
+        p.to.links.grantBulk(p.to.ready()!!, 1_000_000)
+        advanceTimeBy(100)
+        p.stream()
+        advanceTimeBy(300)
+        assertTrue(arrived > 0)
+        p.air.peripheral.writeMs = 1_000
+        p.to.links.stop()
+        runCurrent()
+        val before = arrived
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(emptyMap(), p.to.links.state.value.links)
+        assertEquals(before, arrived, "a closing link takes no more of the file")
+    }
+
+    @Test
+    fun aPhotoOnItsWayDoesNotHoldTheClose() = runTest {
+        val p = Pair(this)
+        p.air.central.writeMs = 200
+        val link = p.links.links.value.keys.single()
+        repeat(3) { p.links.sendWhole(link, List(9) { PairAir.frame(it, 1_000) }, awaitedPacketId = null) { n -> p.written += n } }
+        repeat(9) { p.send(1, 1_000, TrafficClass.RelayedParts) }
+        advanceTimeBy(300)
+        p.stop()
+        assertTrue(p.written.size <= 1, "the rest is not drained: ${p.written}")
     }
 }

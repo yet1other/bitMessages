@@ -375,4 +375,34 @@ class ScanLoopTest {
         assertTrue(p.scanning)
         assertEquals(emptyList(), p.refused)
     }
+
+    @Test
+    fun nothingStartsAfterAStopWheneverItComes() = runTest {
+        // While the scan runs, inside the gap of the refresh, right after its start, and while a restart waits.
+        val refresh = ScanLoop.SETTLE_MS + ScanLoop.REFRESH_MS
+        for (stopAt in listOf(100L, 10_000, refresh - 1, refresh, refresh + 250, refresh + 499, refresh + 500, refresh + 501, refresh + 5_000)) {
+            for (state in listOf(AppRadioState.Foreground, AppRadioState.BackgroundScreenOff)) {
+                val p = Platform(this)
+                val from = currentTime
+                p.conditions.update(state)
+                p.loop.start()
+                p.at(from + stopAt)
+                if (stopAt == refresh + 5_000) repeat(6) { p.loop.restart(); runCurrent(); p.at(currentTime + 600) }
+
+                p.loop.stop()
+                p.at(currentTime + 2 * ScanLoop.SETTLE_MS)
+                val starts = p.starts.size
+                assertFalse(p.scanning, "$state, stopped at $stopAt")
+
+                // What still asks after a stop: a lost link (iOS), the app's state, and time.
+                p.loop.restart()
+                p.conditions.update(AppRadioState.BackgroundScreenOn)
+                p.at(currentTime + 60_000)
+                p.conditions.update(AppRadioState.Foreground)
+                p.at(currentTime + 3 * ScanLoop.REFRESH_MS)
+                assertEquals(starts, p.starts.size, "$state, stopped at $stopAt")
+                assertFalse(p.scanning)
+            }
+        }
+    }
 }
