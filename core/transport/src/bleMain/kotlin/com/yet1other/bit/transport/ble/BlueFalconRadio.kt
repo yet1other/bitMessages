@@ -51,7 +51,9 @@ import dev.bluefalcon.core.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -62,10 +64,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
@@ -120,6 +124,7 @@ class BlueFalconRadio(
         },
         stopEngine = { runCatching { engine.stopScanning() } },
         refreshMs = if (reportsOncePerScan) null else ScanLoop.REFRESH_MS,
+        windowMs = if (reportsOncePerScan) ScanLoop.IOS_WINDOW_MS else ScanLoop.WINDOW_MS,
     )
 
     @Volatile private var wantAdvertising = false
@@ -239,7 +244,30 @@ class BlueFalconRadio(
 
     override fun stopAdvertising() {
         wantAdvertising = false
-        scope.launch { peripheralLock.withLock { runCatching { peripheral.stop() } } }
+        scope.launch {
+            peripheralLock.withLock {
+                // A start asked for since may have run before this: two launches keep no order.
+                if (wantAdvertising) return@withLock
+                withTimeoutOrNull(STOP_HANG_UP_WAIT_MS.milliseconds) { hangUpEveryCentral() }
+                if (!wantAdvertising) runCatching { peripheral.stop() }
+            }
+        }
+    }
+
+    /**
+     * Before the server stops: closing it does not end its connections, and a central left on it, linked or still
+     * setting up, waits for its own timeout (45 s on a Ready link). Also those that connect meanwhile. Each is asked once.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun hangUpEveryCentral() {
+        val asked = HashMap<PeripheralSession, Job>()
+        peripheral.sessions.transformLatest { current ->
+            withContext(NonCancellable) {
+                current.filter { it.state.value == SessionState.Active && it !in asked }.forEach { asked[it] = hangUp(it) }
+            }
+            asked.values.joinAll() // a newer list starts this again, so a held hang-up does not hold back the next one
+            emit(Unit)
+        }.first()
     }
 
     private fun advertiseConfig() = AdvertiseConfig(
@@ -898,6 +926,9 @@ class BlueFalconRadio(
 
         /** How long a GATT server restart waits for its hang-ups, all together (Blue Falcon's own cap is 5 s each). */
         const val HANG_UP_WAIT_MS = 5_000L
+
+        /** A stop waits less than a restart: we go on advertising meanwhile. An answer that comes takes far less. */
+        const val STOP_HANG_UP_WAIT_MS = 500L
         const val RESTART_ATTEMPTS = 3
         const val RESTART_RETRY_MS = 1_000L
         const val MAX_EARLY_SEGMENTS = 32
