@@ -60,7 +60,7 @@ interface LinkManager : StateOwner<LinkManagerState, LinkEvent> {
      * count, on both sides. Without a grant frames wait for as long as the link lives.
      *
      * [onWritten] runs when the frame went to the radio: there is room for the next one. It never runs for a frame that
-     * was still queued when the link ended; nothing of a link, neither frames nor credit, goes over to the next one.
+     * was queued or being written when the link ended, and a closing link sends no queued one; nothing of a link, neither frames nor credit, goes over to the next one.
      * [frame] must not be empty. The default (for test doubles of other modules) has no link.
      */
     fun sendBulk(link: LinkId, frame: ByteArray, onWritten: (() -> Unit)? = null): BulkSendResult = BulkSendResult.LinkGone
@@ -124,7 +124,10 @@ interface LinkManager : StateOwner<LinkManagerState, LinkEvent> {
     /** Starts scanning, advertising and the radio event loop. Idempotent. */
     fun start()
 
-    /** Closes every link (2 s drain) and stops the radio. */
+    /**
+     * Stops the radio and closes every link: each is hung up at the latest 2 s from now. A frame that was not written by then
+     * is not sent, and its `onWritten` never runs.
+     */
     fun stop()
 
     /**

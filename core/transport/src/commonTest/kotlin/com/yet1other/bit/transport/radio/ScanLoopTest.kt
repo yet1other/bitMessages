@@ -20,7 +20,11 @@ import kotlin.test.assertTrue
 class ScanLoopTest {
 
     /** The platform scanner as Android behaves: a start while a scan runs is refused and counts for nothing. */
-    private class Platform(private val test: TestScope, refreshMs: Long? = ScanLoop.REFRESH_MS) {
+    private class Platform(
+        private val test: TestScope,
+        refreshMs: Long? = ScanLoop.REFRESH_MS,
+        windowMs: Long = ScanLoop.WINDOW_MS,
+    ) {
         var scanning = false
         val starts = mutableListOf<Long>()
         val refused = mutableListOf<Long>()
@@ -44,6 +48,7 @@ class ScanLoopTest {
                 scanning = false
             },
             refreshMs = refreshMs,
+            windowMs = windowMs,
         )
 
         fun at(timeMs: Long) {
@@ -51,8 +56,8 @@ class ScanLoopTest {
             test.runCurrent()
         }
 
-        /** Four starts, at 0, 1, 2 and 3 s: the limit is used up until 30 s. */
-        fun useUpTheLimit() = repeat(4) {
+        /** Three starts, at 0, 1 and 2 s: the limit of the unfiltered scan is used up until 30 s. */
+        fun useUpTheLimit() = repeat(3) {
             at(it * 1_000L)
             loop.start()
             test.runCurrent()
@@ -60,18 +65,18 @@ class ScanLoopTest {
     }
 
     @Test
-    fun theFifthStartIn30SecondsWaitsForTheExactEdge() = runTest {
+    fun theFourthUnfilteredStartIn30SecondsWaitsForTheExactEdge() = runTest {
         val p = Platform(this)
         p.useUpTheLimit()
         p.at(4_000)
         p.loop.start()
 
         p.at(29_999)
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000), p.starts)
+        assertEquals(listOf(0L, 1_000, 2_000), p.starts)
         assertTrue(p.scanning, "the old scan goes on while the restart waits")
 
         p.at(30_000)
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000, 30_000), p.starts)
+        assertEquals(listOf(0L, 1_000, 2_000, 30_000), p.starts)
         assertEquals(emptyList(), p.refused, "each restart stops the running scan first")
     }
 
@@ -98,7 +103,7 @@ class ScanLoopTest {
 
         p.at(100_000)
 
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000, 30_000), p.starts)
+        assertEquals(listOf(0L, 1_000, 2_000, 30_000), p.starts)
     }
 
     @Test
@@ -114,7 +119,7 @@ class ScanLoopTest {
         assertFalse(p.scanning)
 
         p.at(100_000)
-        assertEquals(4, p.starts.size)
+        assertEquals(3, p.starts.size)
         assertFalse(p.scanning)
     }
 
@@ -174,6 +179,21 @@ class ScanLoopTest {
     }
 
     @Test
+    fun theRefreshOfTheUnfilteredScanKeepsItsGap() = runTest {
+        // Android stops and registers a scan asynchronously, so the two are kept apart.
+        val p = Platform(this)
+        p.loop.start()
+        val at = ScanLoop.SETTLE_MS + ScanLoop.REFRESH_MS
+        p.at(at)
+        assertFalse(p.scanning)
+        p.at(at + ScanLoop.SETTLE_MS - 1)
+        assertFalse(p.scanning)
+        p.at(at + ScanLoop.SETTLE_MS)
+        assertTrue(p.scanning)
+        assertEquals(listOf(0L, at + ScanLoop.SETTLE_MS), p.starts)
+    }
+
+    @Test
     fun withoutARefreshTheScanIsNeverTouched() = runTest {
         val p = Platform(this, refreshMs = null)
         p.loop.start()
@@ -197,10 +217,10 @@ class ScanLoopTest {
         }
 
         p.at(29_999)
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000), p.starts)
+        assertEquals(listOf(0L, 1_000, 2_000), p.starts)
         assertTrue(p.scanning)
         p.at(60_000)
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000, 30_000), p.starts, "the waiting restarts are one")
+        assertEquals(listOf(0L, 1_000, 2_000, 30_000), p.starts, "the waiting restarts are one")
     }
 
     @Test
@@ -277,11 +297,57 @@ class ScanLoopTest {
         p.conditions.update(AppRadioState.BackgroundScreenOff)
         p.at(6_000)
         p.conditions.update(AppRadioState.Foreground)
+        p.at(8_000)
+        assertEquals(PowerProfile.BACKGROUND.scanSettings, p.settings, "the way back waits, with the filtered scan running")
+        p.conditions.update(AppRadioState.BackgroundScreenOff)
 
         p.at(100_000)
 
-        assertEquals(listOf(0L, 1_000, 2_000, 3_000), p.starts)
+        assertEquals(listOf(0L, 1_000, 2_000, 4_000), p.starts)
         assertTrue(p.scanning)
+    }
+
+    @Test
+    fun theChangeToTheBackgroundNeverWaitsForTheLimit() = runTest {
+        // Waiting, the unfiltered scan would stay with the screen off, where Android suspends it and the CPU may sleep.
+        val random = kotlin.random.Random(7)
+        repeat(200) {
+            val p = Platform(this)
+            val from = currentTime
+            repeat(12) {
+                p.at(currentTime + random.nextLong(6_000))
+                when (random.nextInt(4)) {
+                    0 -> p.conditions.update(AppRadioState.Foreground)
+                    1 -> { p.loop.stop(); p.loop.start() }
+                    2 -> p.loop.restart()
+                    else -> p.loop.start()
+                }
+            }
+            p.loop.start()
+            p.at(currentTime + random.nextLong(2_000))
+            val unfilteredRuns = p.scanning && p.settings?.platformFilter == false
+            p.conditions.update(AppRadioState.BackgroundScreenOff)
+            p.at(currentTime + ScanLoop.SETTLE_MS)
+            if (unfilteredRuns) assertEquals(PowerProfile.BACKGROUND.scanSettings, p.settings, "${p.starts.map { it - from }}")
+            assertTrue(p.starts.windowed(5).all { it.last() - it.first() >= 30_000 }, "${p.starts}")
+            p.loop.stop()
+        }
+    }
+
+    @Test
+    fun aShortWindowEndsTheWaitWithinAWakeOfIos() = runTest {
+        val p = Platform(this, refreshMs = null, windowMs = ScanLoop.IOS_WINDOW_MS)
+        p.loop.start()
+        for (i in 1..20) {
+            p.at(i * 1_000L)
+            p.loop.restart()
+            runCurrent()
+            assertTrue(p.scanning)
+        }
+        val asked = currentTime
+        p.at(60_000)
+        assertTrue(p.starts.last() - asked in 0..ScanLoop.IOS_WINDOW_MS, "${p.starts}")
+        assertTrue(p.starts.windowed(4).all { it.last() - it.first() >= ScanLoop.IOS_WINDOW_MS }, "${p.starts}")
     }
 
     @Test
@@ -308,5 +374,35 @@ class ScanLoopTest {
         assertEquals(listOf(0L, ScanLoop.SETTLE_MS + ScanLoop.REFRESH_MS), p.starts)
         assertTrue(p.scanning)
         assertEquals(emptyList(), p.refused)
+    }
+
+    @Test
+    fun nothingStartsAfterAStopWheneverItComes() = runTest {
+        // While the scan runs, inside the gap of the refresh, right after its start, and while a restart waits.
+        val refresh = ScanLoop.SETTLE_MS + ScanLoop.REFRESH_MS
+        for (stopAt in listOf(100L, 10_000, refresh - 1, refresh, refresh + 250, refresh + 499, refresh + 500, refresh + 501, refresh + 5_000)) {
+            for (state in listOf(AppRadioState.Foreground, AppRadioState.BackgroundScreenOff)) {
+                val p = Platform(this)
+                val from = currentTime
+                p.conditions.update(state)
+                p.loop.start()
+                p.at(from + stopAt)
+                if (stopAt == refresh + 5_000) repeat(6) { p.loop.restart(); runCurrent(); p.at(currentTime + 600) }
+
+                p.loop.stop()
+                p.at(currentTime + 2 * ScanLoop.SETTLE_MS)
+                val starts = p.starts.size
+                assertFalse(p.scanning, "$state, stopped at $stopAt")
+
+                // What still asks after a stop: a lost link (iOS), the app's state, and time.
+                p.loop.restart()
+                p.conditions.update(AppRadioState.BackgroundScreenOn)
+                p.at(currentTime + 60_000)
+                p.conditions.update(AppRadioState.Foreground)
+                p.at(currentTime + 3 * ScanLoop.REFRESH_MS)
+                assertEquals(starts, p.starts.size, "$state, stopped at $stopAt")
+                assertFalse(p.scanning)
+            }
+        }
     }
 }
