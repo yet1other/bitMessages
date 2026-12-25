@@ -233,7 +233,7 @@ class BlueFalconRadio(
                 val state = peripheral.state.value
                 val up = state == PeripheralManagerState.Running || state == PeripheralManagerState.Starting
                 if (up && !serverGone) return@withLock
-                if (state != PeripheralManagerState.Stopped) runCatching { peripheral.stop() }
+                if (state != PeripheralManagerState.Stopped) stopServer()
                 runCatching { peripheral.start(PeripheralConfig(advertiseConfig = advertiseConfig())) }
                     // Only a start with Bluetooth on gives a server; one while it is off must be done again.
                     .onSuccess { if (engine.managerState.value == BluetoothManagerState.Ready) serverGone = false }
@@ -249,9 +249,18 @@ class BlueFalconRadio(
                 // A start asked for since may have run before this: two launches keep no order.
                 if (wantAdvertising) return@withLock
                 withTimeoutOrNull(STOP_HANG_UP_WAIT_MS.milliseconds) { hangUpEveryCentral() }
-                if (!wantAdvertising) runCatching { peripheral.stop() }
+                if (!wantAdvertising) stopServer()
             }
         }
+    }
+
+    /**
+     * Every stop of the GATT server goes through here, under peripheralLock: it retires the stuck lanes, so a restart
+     * planned for them is dropped. It would end the links of the next server ([restartServerSoon]).
+     */
+    private suspend fun stopServer() {
+        runCatching { peripheral.stop() }.onFailure { Log.w(TAG, "GATT server stop failed: ${it::class.simpleName}") }
+        if (peripheral.state.value == PeripheralManagerState.Stopped) restartGuard.withLock { serverStops++ }
     }
 
     /**
@@ -859,9 +868,8 @@ class BlueFalconRadio(
         withTimeoutOrNull(HANG_UP_WAIT_MS.milliseconds) { hangUps.joinAll() }
         repeat(RESTART_ATTEMPTS) {
             if (!wantAdvertising) return@withLock
-            runCatching { peripheral.stop() }.onFailure { Log.w(TAG, "GATT server stop failed: ${it::class.simpleName}") }
+            stopServer()
             if (peripheral.state.value == PeripheralManagerState.Stopped) {
-                restartGuard.withLock { serverStops++ } // every stuck lane so far is retired
                 runCatching { peripheral.start(PeripheralConfig(advertiseConfig = advertiseConfig())) }
                     .onSuccess { return@withLock }
                     .onFailure { Log.w(TAG, "GATT server start failed: ${it::class.simpleName}") }

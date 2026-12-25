@@ -8,6 +8,8 @@ import com.yet1other.bit.transport.frame.ControlFrame
 import com.yet1other.bit.transport.frame.Segments
 import com.yet1other.bit.transport.link.DefaultLinkManager
 import com.yet1other.bit.transport.radio.BleRadio
+import com.yet1other.bit.transport.radio.RadioDeviceRef
+import dev.bluefalcon.core.BluetoothManagerState
 import dev.bluefalcon.peripheral.GattCharacteristicId
 import dev.bluefalcon.peripheral.GattCharacteristicWriteRequest
 import dev.bluefalcon.peripheral.GattServiceId
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -191,5 +194,58 @@ class StopAdvertisingTest {
         assertEquals(PeripheralManagerState.Running, phone.server.state.value)
         assertEquals(1, phone.server.starts)
         assertTrue(phone.links.state.value.running)
+    }
+
+    @Test
+    fun aRestartPlannedBeforeAStopDoesNotEndTheLinksAfterTheNextStart() = runTest {
+        val server = FakeServer()
+        val radio = radio(server)
+        backgroundScope.launch { radio.events.collect { } }
+        radio.startAdvertising()
+        advanceTimeBy(1_000)
+        // Two stuck lanes: the first restarts the server, the second plans a restart for 10 s after that one.
+        for (n in 1..2) {
+            server.accept("A$n").subscriptions.value = setOf(GattCharacteristicId(GattProfile.TX))
+            advanceTimeBy(100)
+            server.failNextNotify = strandedLaneFailure()
+            radio.write(RadioDeviceRef.Session("A$n"), byteArrayOf(1))
+            advanceTimeBy(1_000)
+        }
+        assertEquals(1, server.stops)
+
+        // Mesh off and on again: a new server, on which no lane is stuck.
+        radio.stopAdvertising()
+        advanceTimeBy(1_000)
+        radio.startAdvertising()
+        advanceTimeBy(1_000)
+        assertEquals(2, server.stops)
+        val fresh = server.accept("B")
+        advanceTimeBy(20_000)
+
+        assertTrue(fresh.connected, "the planned restart hung it up")
+        assertEquals(2, server.stops)
+        assertEquals(PeripheralManagerState.Running, server.state.value)
+    }
+
+    @Test
+    fun aStopWhileBluetoothIsOffStillLetsTheNextStartMakeAServer() = runTest {
+        val server = FakeServer()
+        val engine = FakeEngine(backgroundScope) { currentTime }
+        val radio = BlueFalconRadio(engine, server, backgroundScope, engineDiscoversOnConnect = true, clock = { currentTime })
+        backgroundScope.launch { radio.events.collect { } }
+        radio.startAdvertising()
+        advanceTimeBy(1_000)
+        engine.managerState.value = BluetoothManagerState.NotReady
+        advanceTimeBy(1_000)
+        radio.stopAdvertising()
+        advanceTimeBy(1_000)
+        engine.managerState.value = BluetoothManagerState.Ready
+        advanceTimeBy(60_000)
+        assertEquals(1, server.starts, "Bluetooth on starts nothing that was stopped")
+
+        radio.startAdvertising()
+        advanceTimeBy(1_000)
+        assertEquals(2, server.starts)
+        assertEquals(PeripheralManagerState.Running, server.state.value)
     }
 }
