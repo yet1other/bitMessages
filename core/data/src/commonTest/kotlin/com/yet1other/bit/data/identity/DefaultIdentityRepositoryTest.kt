@@ -59,6 +59,7 @@ class DefaultIdentityRepositoryTest {
         object : MeshRuntime {
             override val mode = MutableStateFlow(RuntimeMode.Stopped)
             override fun start() = Unit
+            override suspend fun stop() = Unit
         },
         object : LiveRecording {
             override fun start() = Unit

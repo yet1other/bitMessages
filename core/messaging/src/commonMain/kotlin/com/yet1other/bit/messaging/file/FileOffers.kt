@@ -61,8 +61,11 @@ internal class FileOffers(
         rows.onTheirWay().filter { it.sender != null }.forEach { move(it) }
     }
 
-    /** Takes the file and offers it; the caller has checked the chat. */
-    suspend fun send(chatId: Long, peer: PeerId, path: String, name: String, caption: String, replyTo: MessageId?, status: String): SendFileResult {
+    /** The run is over: every file waits for the next [attach]. */
+    suspend fun detach() = outboxLock.withLock { transfer = NothingMoves }
+
+    /** Takes the file and offers it; the caller has checked the chat. [status]: of the message, asked under [outboxLock]. */
+    suspend fun send(chatId: Long, peer: PeerId, path: String, name: String, caption: String, replyTo: MessageId?, status: () -> String): SendFileResult {
         val clean = FileName.clean(name) ?: return SendFileResult.Invalid
         val text = caption.trim()
         if (text.encodeToByteArray().size > FileLimits.MAX_CAPTION_BYTES) return SendFileResult.Invalid
@@ -77,7 +80,7 @@ internal class FileOffers(
             outboxLock.withLock {
                 try {
                     rows.offer(
-                        NewOutgoing(id.toBytes(), chatId, peer.toBytes(), text, now, now + PERIOD_MS, status, replyTo?.toBytes()),
+                        NewOutgoing(id.toBytes(), chatId, peer.toBytes(), text, now, now + PERIOD_MS, status(), replyTo?.toBytes()),
                         file,
                         StoredAt(kept.file.name, kept.file.key),
                     ) { seq -> encodeOffer(id, seq, now, file, text, replyTo) }

@@ -89,6 +89,8 @@ class InboxTest {
         var failure: Exception? = null
         private var nextPacket = 1L
 
+        override fun close() = Unit
+
         override suspend fun send(to: PeerId, inner: ByteArray): SessionSendResult {
             val sealedIn = epoch
             val on = link // the mesh picks the link when the send is queued

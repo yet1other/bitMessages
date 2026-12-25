@@ -309,6 +309,12 @@ sealed interface DeliveryEvent {
      */
     data class Cancelled(val ids: List<MessageId>) : DeliveryEvent
     data class Timer(val timer: DeliveryTimer) : DeliveryEvent
+
+    /**
+     * The run ends. What has no hop ack yet goes back to Queued in the Outbox, so nothing shows as being sent while the
+     * mesh is off; the next run restores it ([Restored]). The last event of a run.
+     */
+    data object Stopped : DeliveryEvent
 }
 
 sealed interface DeliveryEffect {
@@ -327,6 +333,9 @@ sealed interface DeliveryEffect {
      * [com.yet1other.bit.protocol.SessionLayer.doubt] decides whether a handshake goes beside the session.
      */
     data class Doubt(val to: PeerId) : DeliveryEffect
+
+    /** After the last [Persist] of the run ([DeliveryEvent.Stopped]). */
+    data object Finish : DeliveryEffect
 }
 
 object DeliveryLimits {
@@ -399,6 +408,7 @@ class DeliveryReducer : Reducer<DeliveryState, DeliveryEvent, DeliveryEffect> {
             is DeliveryEvent.Acked -> acked(state, event, effects)
             is DeliveryEvent.Cancelled -> cancelled(state, event, effects)
             is DeliveryEvent.Timer -> timer(state, event.timer, effects)
+            DeliveryEvent.Stopped -> stopped(state, effects)
         } ?: return Next(state.copy(unexpectedEvents = state.unexpectedEvents + 1))
         return Next(next, effects)
     }
@@ -606,6 +616,13 @@ class DeliveryReducer : Reducer<DeliveryState, DeliveryEvent, DeliveryEffect> {
         val next = state.copy(entries = state.entries - gone.map { it.id }.toSet())
         // A written or Sent entry held a window slot: the next entries for that peer may go now.
         return gone.map { it.to }.toSet().fold(next) { s, peer -> settle(s, peer, effects) }
+    }
+
+    private fun stopped(state: DeliveryState, effects: MutableList<DeliveryEffect>): DeliveryState {
+        state.entries.values.filter { it.status == DeliveryStatus.Sending }
+            .forEach { effects += DeliveryEffect.Persist(it.id, DeliveryStatus.Queued) }
+        effects += DeliveryEffect.Finish
+        return state.copy(entries = emptyMap())
     }
 
     private fun timer(state: DeliveryState, timer: DeliveryTimer, effects: MutableList<DeliveryEffect>): DeliveryState {

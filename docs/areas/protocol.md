@@ -112,6 +112,20 @@
   both phones keep the same one (`FileTransferSimTest.withTwoLinksBothSidesUseTheSameOne`). The transfer needs no choice of its own.
 - 2026-12-25 (files): no event of a transfer is lost in a full mailbox: all but the ticks wait for room, and the grants bound what waits. The word
   that a frame went to the radio is the exception (it comes from the writer): a tick fills the queue again after 10 s.
+- 2026-12-25 (`MeshRuntime.stop`): `start()` and `stop()` go into one queue and run one after the other, so the last call wins. A start does not hold
+  the queue: a stop behind it cancels it. `start()` returns before `mode` is Starting. Everything but the link manager is new per run.
+- The link manager is kept over every run. The radio reports Bluetooth on or off only when it changes, so a new manager would never scan; and a
+  stopped manager still hangs up a phone that connects late (the one radio command possible after a stop).
+- Order of a stop: links close (2 s at most, we wait 2.1 s) while the stack still runs, then the run's coroutines are joined, then
+  `DeliveryEngine.finish()` writes Sending back to Queued (0.2 s at most), then `SessionLayer.close()` zeroes the keys of sessions and handshakes, then
+  what is still Sending is put back under `outboxLock`. A send asks for its first status under the same lock (`firstStatus`), so none stays Sending.
+  A text behind a Bulk frame that never went (`onWritten` does not run) comes back this way too.
+- Files at a stop: `FileOffers.detach` takes the transfer away, else orders pile up in the channel of the dead run. `attach` of the next run goes on with
+  what comes here, from the last whole block on the disk; an own file goes on when its peer asks again over the new session.
+- The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
+- The return of `stop()` does not mean a silent radio (the scan and the GATT server end a little later): the wipe cuts the radio first. A sealed database
+  neither holds a stop nor lets a start reach the radio (`StopStartMediaSimTest`).
+- Where we are the peripheral a stop has no drain and no goodbye (`docs/areas/radio.md`). Queued texts lose nothing but time (`StopStartSimTest`).
 
 ## Pitfalls
 - Over relays an ack always goes 3 times, also with no loss (its hop ack never comes back). A bound on sealed packets must

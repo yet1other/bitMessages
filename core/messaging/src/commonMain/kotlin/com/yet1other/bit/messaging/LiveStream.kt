@@ -33,7 +33,7 @@ interface LiveStream {
 sealed interface LiveStreamEvent {
     /**
      * Peers in the area now. A peer enters with its first verified announce or text while it has a Ready link, and
-     * leaves 10 s after its last Ready link closed. A link back within that keeps it counted, with no event and before
+     * leaves 10 s after its last Ready link closed, or at once when the runtime stops. A link back within that keeps it counted, with no event and before
      * any new announce. So 0 follows the loss of the last link by 10 s, and [LiveStream.broadcast] can already fail.
      */
     data class AreaChanged(val inArea: Int) : LiveStreamEvent

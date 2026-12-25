@@ -203,6 +203,24 @@ class SessionManager(
 
     private val SessionCounters.dropped get() = packetsDropped + sendsRefused + payloadsRefused + doubtsDropped + peersDropped
 
+    override fun close() {
+        commands.cancel()
+        ciphers().forEach(TransportCipher::destroy)
+        handshakes().forEach(NoiseXxHandshake::destroy)
+        sessions.clear()
+        unannounced.clear()
+        capabilitiesFlow.value = emptyMap()
+        publishEstablished()
+    }
+
+    /** The handshakes in progress, with their ephemeral keys. */
+    internal fun handshakes(): List<NoiseXxHandshake> =
+        sessions.values.flatMap { listOfNotNull(it.initiating?.handshake) + it.responding.map(Response::handshake) }
+
+    /** Everything that holds session keys. */
+    internal fun ciphers(): List<TransportCipher> =
+        sessions.values.flatMap { listOfNotNull(it.transport, it.previous, it.unconfirmed?.cipher, it.late?.cipher) }
+
     private class PeerSession(val peer: PeerId, val generation: Int) {
         /** The Ready link to the peer; null = over hops only, or not reported yet. */
         var link: LinkId? = null

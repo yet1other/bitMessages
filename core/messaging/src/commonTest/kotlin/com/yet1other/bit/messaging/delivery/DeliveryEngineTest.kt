@@ -38,6 +38,7 @@ class DeliveryEngineTest {
         override val capabilities = MutableStateFlow(emptyMap<PeerId, PeerCapabilities>())
         override val peers = emptyFlow<EstablishedPeer>()
         override val counters = MutableStateFlow(SessionCounters())
+        override fun close() = Unit
     }
 
     /** Nobody reads the Outbox a second time: without this event it is not sent before the next start. */
