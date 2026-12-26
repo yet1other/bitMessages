@@ -11,8 +11,11 @@ interface Verification {
     /** [text] was scanned; [expected] null = whoever it is. Ends after a [ScanProgress.Over]; leaving it ends the wait. One at a time: a new one ends the last. */
     fun scan(text: String, expected: PeerId?): Flow<ScanProgress>
 
-    /** Each peer that scanned [codes] and waits for the user, once per collector. */
-    val questions: Flow<VerifyQuestion>
+    /**
+     * The first peer that scanned [codes] and waits for the user, null while there is none. As soon as it is over (answered and stored, a minute, a
+     * block, a new scan of the same peer, a stop of the mesh) comes the next one or null. Its check code is slow to make: not on the main thread.
+     */
+    val question: Flow<VerifyQuestion?>
 
     /** False: over, or not stored. Then the mark is as it was, and what is not over can be answered again. */
     suspend fun answer(questionId: Long, match: Boolean): Boolean

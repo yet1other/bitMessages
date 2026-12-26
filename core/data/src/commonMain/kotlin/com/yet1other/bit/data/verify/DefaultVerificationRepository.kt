@@ -26,9 +26,12 @@ import com.yet1other.bit.vault.KeyVault
 import com.yet1other.bit.vault.KeyVaultResult
 import com.yet1other.bit.transport.PeerId as TransportPeerId
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlin.time.Instant
@@ -48,9 +51,14 @@ internal class DefaultVerificationRepository(
     override fun scan(text: String, expected: PeerId?): Flow<ScanStep> =
         verification.scan(text, expected?.toTransport()).map { it.toDomain() }.flowOn(dispatchers.default)
 
-    override val requests: Flow<VerifyRequest> = verification.questions
-        .map { VerifyRequest(it.id, person(it.peer), it.fingerprint, CheckCode(it.checkCode)) }
-        .flowOn(dispatchers.default)
+    // The person of now: a name can arrive while the question is up.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val request: Flow<VerifyRequest?> = verification.question
+        .flatMapLatest { asked ->
+            if (asked == null) flowOf(null)
+            else peers.peer(asked.peer.toDomain()).map { VerifyRequest(asked.id, it, asked.fingerprint, CheckCode(asked.checkCode)) }
+        }
+        .distinctUntilChanged().flowOn(dispatchers.default)
 
     override suspend fun answer(request: VerifyRequest, match: Boolean): Boolean = verification.answer(request.id, match)
 

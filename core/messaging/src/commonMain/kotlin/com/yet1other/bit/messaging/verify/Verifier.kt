@@ -23,6 +23,7 @@ import com.yet1other.bit.vault.KeyVault
 import com.yet1other.bit.vault.KeyVaultResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -131,24 +133,19 @@ internal class Verifier(
         }
     }
 
-    override val questions: Flow<VerifyQuestion> = flow {
-        val keys = own() ?: return@flow
-        var last = 0L
-        owner.state.collect { state ->
-            for (asked in state.asked) {
-                if (asked.id <= last) continue
-                last = asked.id
-                emit(
-                    VerifyQuestion(
-                        asked.id,
-                        asked.peer,
-                        VerifyNumbers.fingerprint(asked.fingerprint),
-                        VerifyNumbers.checkCode(asked.value.bytes, keys.fingerprint, asked.fingerprint),
-                    ),
-                )
-            }
+    /** The check code is slow: only for the one question that is shown, which the reducer limits. One that is over by then is not shown any more. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val question: Flow<VerifyQuestion?> = owner.state.map { it.asked.firstOrNull() }
+        .distinctUntilChanged { old, new -> old?.id == new?.id }
+        .mapLatest { asked ->
+            val keys = asked?.let { own() } ?: return@mapLatest null
+            VerifyQuestion(
+                asked.id,
+                asked.peer,
+                VerifyNumbers.fingerprint(asked.fingerprint),
+                VerifyNumbers.checkCode(asked.value.bytes, keys.fingerprint, asked.fingerprint),
+            )
         }
-    }
 
     override suspend fun answer(questionId: Long, match: Boolean): Boolean {
         val reply = CompletableDeferred<Boolean>()
