@@ -20,10 +20,10 @@
         <item quantity="other">%1$d заблокировано</item>
     </plurals>
     <plurals name="settings_verified_short">
-        <item quantity="one">%1$d подтверждён</item>
-        <item quantity="few">%1$d подтверждено</item>
-        <item quantity="many">%1$d подтверждено</item>
-        <item quantity="other">%1$d подтверждено</item>
+        <item quantity="one">%1$d проверен</item>
+        <item quantity="few">%1$d проверено</item>
+        <item quantity="many">%1$d проверено</item>
+        <item quantity="other">%1$d проверено</item>
     </plurals>
     <string name="settings_notif_summary_messages">сообщения</string>
     <string name="settings_notif_summary_groups">группы</string>
@@ -85,8 +85,10 @@
         <item quantity="other">%1$d человека</item>
     </plurals>
     <string name="settings_blocked_none">Нет</string>
-    <string name="settings_verified_header">Подтверждённые</string>
-    <string name="settings_verified_since">Подтверждён %1$s</string>
+    <string name="settings_verified_header">Проверенные</string>
+    <string name="settings_verified_since">Проверен(а) %1$s</string>
+    <string name="settings_verified_body">Вы проверили эти ключи при встрече. Убрать отметку можно в профиле.</string>
+    <string name="settings_verified_empty">Пока никого. Встретьтесь лично и нажмите «Проверить» в профиле.</string>
     <string name="settings_open_profile_label">Открыть профиль: %1$s</string>
     <string name="settings_blocked_body">Заблокированные не могут писать вам.</string>
     <string name="settings_blocked_since">Заблокирован %1$s</string>
@@ -138,7 +140,7 @@
     <string name="settings_paired_since">В паре с %1$s</string>
     <string name="settings_unpair">Разорвать</string>
     <string name="settings_unpair_label">Разорвать пару быстрой передачи с %1$s</string>
-    <string name="settings_pairing_note">Некоторым телефонам для быстрой передачи нужно один раз создать пару. Пара возможна только с избранными и подтверждёнными собеседниками.</string>
+    <string name="settings_pairing_note">Некоторым телефонам для быстрой передачи нужно один раз создать пару. Пара возможна только с избранными и проверенными собеседниками.</string>
     <string name="settings_mesh_off_title">Выключить Bluetooth-сеть?</string>
     <string name="settings_mesh_off_body">Без Bluetooth-сети приложение не находит собеседников и не отправляет сообщения. Сообщения будут ждать в Исходящих.</string>
     <string name="settings_mesh_off_confirm">Выключить</string>
@@ -169,12 +171,12 @@
     <string name="settings_hours">%1$d ч</string>
     <string name="settings_outbox_summary">%1$d ч, затем не отправлено</string>
     <string name="settings_auto_download">Автозагрузка медиа</string>
-    <string name="settings_auto_download_desc">Только от избранных и подтверждённых собеседников. Никогда по Bluetooth. Останавливается, когда мало памяти.</string>
+    <string name="settings_auto_download_desc">Только от избранных и проверенных собеседников. Никогда по Bluetooth. Останавливается, когда мало памяти.</string>
     <string name="settings_auto_all">Фото и файлы</string>
     <string name="settings_auto_photos">Только фото</string>
     <string name="settings_auto_never">Никогда</string>
-    <string name="settings_auto_all_summary">Фото и файлы от избранных и подтверждённых собеседников</string>
-    <string name="settings_auto_photos_summary">Фото от избранных и подтверждённых собеседников</string>
+    <string name="settings_auto_all_summary">Фото и файлы от избранных и проверенных собеседников</string>
+    <string name="settings_auto_photos_summary">Фото от избранных и проверенных собеседников</string>
 
     <!-- About -->
     <string name="settings_privacy_policy">Политика конфиденциальности</string>

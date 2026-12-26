@@ -16,6 +16,8 @@ internal interface PrivacyStore : Store<PrivacyStore.Intent, PrivacyStore.State,
         val eraseSaved: Boolean = true,
         /** How many peers are blocked. Null until it is loaded. */
         val blocked: Int? = null,
+        /** How many are verified; null as [blocked]. */
+        val verified: Int? = null,
     )
 
     sealed interface Label {
@@ -32,5 +34,6 @@ internal interface PrivacyStore : Store<PrivacyStore.Intent, PrivacyStore.State,
         data class TypingIndicatorLoaded(val on: Boolean) : Msg
         data class EraseSavedLoaded(val on: Boolean) : Msg
         data class BlockedLoaded(val count: Int) : Msg
+        data class VerifiedLoaded(val count: Int) : Msg
     }
 }

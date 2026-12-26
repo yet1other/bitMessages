@@ -60,6 +60,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -199,10 +200,12 @@ class ChatsStoreTest {
         typing.value = setOf(ChatId(1))
         assertEquals(listOf(1L), typingRows())
 
-        chats.value = listOf(summary(1, "3F2A", "hi", peer = nino.copy(blocked = true), nearby = true))
+        chats.value = listOf(summary(1, "3F2A", "hi", peer = nino.copy(blocked = true, verified = true), nearby = true))
 
         val model = store.state.toModel(TimeZone.UTC, now)
         assertTrue(model.rows.single { it.id == ChatId(1) }.blocked)
+        // The block keeps the verification; the badge comes back with the unblock.
+        assertFalse(model.rows.single { it.id == ChatId(1) }.verified)
         assertEquals(ChatsComponent.Reach.OutOfRange, model.rows.single { it.id == ChatId(1) }.reach)
         assertEquals(emptyList(), typingRows())
         assertTrue((model.network.inArea ?: 0) == 0)
@@ -214,11 +217,13 @@ class ChatsStoreTest {
 
         assertEquals(listOf(PeerName("nino", "3F2A"), PeerName(null, "91C0")), rows().map { it.peer })
         assertEquals(listOf("N", "9"), rows().map { it.initials })
+        assertEquals(listOf(false, false), rows().map { it.verified })
         assertEquals(listOf("nino", "91C0"), rows().map { it.name }, "the code alone without a nickname")
         assertEquals(listOf<Int?>(0x3F % 8, 0x91 % 8), rows().map { it.colorIndex })
 
         val fox = Avatar.Emoji(index = 5, color = 1)
-        chats.value = listOf(summary(1, "3F2A", "hi", peer = peer("3F2A", "Nina", fox)))
+        chats.value = listOf(summary(1, "3F2A", "hi", peer = peer("3F2A", "Nina", fox).copy(verified = true)))
+        assertTrue(rows().single().verified)
         assertEquals(PeerName("Nina", "3F2A") to fox, rows().single().let { it.peer to it.avatar })
     }
 

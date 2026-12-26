@@ -11,9 +11,9 @@ import com.arkivanov.decompose.value.operator.map
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.yet1other.bit.common.decompose.asValue
-import com.yet1other.bit.domain.chat.ChatId
-import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.BlockedPeersComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.mapper.toModel
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.BlockedPeersComponent
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.verified.VerifiedPeersComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.store.PrivacyStore
 import com.yet1other.bit.feature.tab.settings.page.privacy.store.PrivacyStoreFactory
 import dev.zacsweers.metro.Inject
@@ -21,11 +21,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-/** The Verified peers are not shown yet, so their intent does nothing. */
 internal class DefaultPrivacyComponent(
     componentContext: ComponentContext,
     storeFactory: PrivacyStoreFactory,
     private val blockedPeers: BlockedPeersComponent.Factory,
+    private val verifiedPeers: VerifiedPeersComponent.Factory,
     private val onOutput: (PrivacyComponent.Output) -> Unit,
 ) : PrivacyComponent, ComponentContext by componentContext {
 
@@ -53,11 +53,20 @@ internal class DefaultPrivacyComponent(
     private fun sheet(config: SheetConfig, context: ComponentContext): PrivacyComponent.Sheet =
         when (config) {
             SheetConfig.Blocked -> PrivacyComponent.Sheet.Blocked(blockedPeers(context, ::onBlockedPeersOutput))
+            SheetConfig.Verified -> PrivacyComponent.Sheet.Verified(verifiedPeers(context, ::onVerifiedPeersOutput))
         }
 
     private fun onBlockedPeersOutput(output: BlockedPeersComponent.Output) {
         when (output) {
             BlockedPeersComponent.Output.Dismissed -> sheetNavigation.dismiss()
+        }
+    }
+
+    private fun onVerifiedPeersOutput(output: VerifiedPeersComponent.Output) {
+        sheetNavigation.dismiss()
+        when (output) {
+            VerifiedPeersComponent.Output.Dismissed -> Unit
+            is VerifiedPeersComponent.Output.OpenProfile -> onOutput(PrivacyComponent.Output.OpenProfile(output.chat))
         }
     }
 
@@ -69,7 +78,7 @@ internal class DefaultPrivacyComponent(
 
     override fun onBlockedClicked() = sheetNavigation.activate(SheetConfig.Blocked)
 
-    override fun onVerifiedPeerClicked(chat: ChatId) = Unit
+    override fun onVerifiedClicked() = sheetNavigation.activate(SheetConfig.Verified)
 
     override fun onBackClicked() = onOutput(PrivacyComponent.Output.Back)
 
@@ -77,6 +86,9 @@ internal class DefaultPrivacyComponent(
     private sealed interface SheetConfig {
         @Serializable
         data object Blocked : SheetConfig
+
+        @Serializable
+        data object Verified : SheetConfig
     }
 }
 
@@ -84,9 +96,10 @@ internal class DefaultPrivacyComponent(
 internal class DefaultPrivacyComponentFactory(
     private val storeFactory: PrivacyStoreFactory,
     private val blockedPeers: BlockedPeersComponent.Factory,
+    private val verifiedPeers: VerifiedPeersComponent.Factory,
 ) : PrivacyComponent.Factory {
     override fun invoke(
         componentContext: ComponentContext,
         onOutput: (PrivacyComponent.Output) -> Unit,
-    ): PrivacyComponent = DefaultPrivacyComponent(componentContext, storeFactory, blockedPeers, onOutput)
+    ): PrivacyComponent = DefaultPrivacyComponent(componentContext, storeFactory, blockedPeers, verifiedPeers, onOutput)
 }

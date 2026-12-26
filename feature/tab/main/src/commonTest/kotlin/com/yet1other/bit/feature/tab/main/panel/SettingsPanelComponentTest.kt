@@ -1,9 +1,17 @@
 package com.yet1other.bit.feature.tab.main.panel
 
 import com.arkivanov.decompose.DefaultComponentContext
+import com.arkivanov.decompose.router.panels.Panels
+import com.arkivanov.decompose.router.panels.PanelsNavigation
+import com.arkivanov.decompose.router.panels.childPanels
 import com.arkivanov.essenty.backhandler.BackDispatcher
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.essenty.lifecycle.resume
+import com.arkivanov.essenty.statekeeper.SerializableContainer
+import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
+import com.yet1other.bit.domain.chat.ChatId
+import com.yet1other.bit.feature.profile.PreviewProfileComponent
+import com.yet1other.bit.feature.profile.ProfileComponent
 import com.yet1other.bit.feature.tab.main.panel.settings.DefaultSettingsPanelComponentFactory
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent
 import com.yet1other.bit.feature.tab.settings.list.PreviewSettingsComponent
@@ -23,6 +31,9 @@ import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsCo
 import com.yet1other.bit.feature.tab.settings.page.notifications.PreviewNotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.PreviewPrivacyComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -41,9 +52,11 @@ class SettingsPanelComponentTest {
     private var chatsAndMediaOutput: ((ChatsAndMediaComponent.Output) -> Unit)? = null
     private var appearanceOutput: ((AppearanceComponent.Output) -> Unit)? = null
     private var backgroundsOutput: ((ChatBackgroundsComponent.Output) -> Unit)? = null
+    private var openedProfile: ChatId? = null
+    private var profileOutput: ((ProfileComponent.Output) -> Unit)? = null
     private val panelOutputs = mutableListOf<SettingsPanelComponent.Output>()
 
-    private fun panel(): SettingsPanelComponent =
+    private fun panel(state: StateKeeperDispatcher = StateKeeperDispatcher()): SettingsPanelComponent =
         DefaultSettingsPanelComponentFactory(
             settings = { _, onOutput -> settingsOutput = onOutput; PreviewSettingsComponent() },
             privacy = { _, onOutput -> privacyOutput = onOutput; PreviewPrivacyComponent() },
@@ -54,7 +67,8 @@ class SettingsPanelComponentTest {
             about = { _, onOutput -> aboutOutput = onOutput; PreviewAboutComponent() },
             licenses = { _, onBack -> licensesBack = onBack; PreviewLicensesComponent() },
             backgrounds = { _, onOutput -> backgroundsOutput = onOutput; PreviewChatBackgroundsComponent() },
-        )(DefaultComponentContext(LifecycleRegistry().apply { resume() }, backHandler = back)) { panelOutputs += it }
+            profile = { _, chat, onOutput -> openedProfile = chat; profileOutput = onOutput; PreviewProfileComponent() },
+        )(DefaultComponentContext(LifecycleRegistry().apply { resume() }, stateKeeper = state, backHandler = back)) { panelOutputs += it }
 
     @Test
     fun aboutOpensAsTheDetailsAndClosesWithBack() {
@@ -188,6 +202,50 @@ class SettingsPanelComponentTest {
         chatsAndMediaOutput!!(ChatsAndMediaComponent.Output.Back)
         assertNull(panel.panels.value.details)
     }
+
+    @Test
+    fun aVerifiedPeerOpensItsProfileOverPrivacyAndMessageGoesToTheParent() {
+        val panel = panel()
+        settingsOutput!!(SettingsComponent.Output.OpenPage(SettingsComponent.Page.Privacy))
+        privacyOutput!!(PrivacyComponent.Output.OpenProfile(ChatId(7)))
+        assertIs<SettingsPanelComponent.Extra.Profile>(panel.panels.value.extra?.instance)
+        assertEquals(ChatId(7), openedProfile)
+
+        profileOutput!!(ProfileComponent.Output.OpenChat(ChatId(7)))
+        assertEquals(listOf<SettingsPanelComponent.Output>(SettingsPanelComponent.Output.OpenChat(ChatId(7))), panelOutputs)
+
+        profileOutput!!(ProfileComponent.Output.Back)
+        assertNull(panel.panels.value.extra)
+        assertIs<SettingsPanelComponent.Details.Privacy>(panel.panels.value.details?.instance)
+    }
+
+    @Test
+    fun theOpenPagesComeBackAndAStateOfAnOlderVersionOpensTheList() {
+        val state = StateKeeperDispatcher()
+        panel(state)
+        settingsOutput!!(SettingsComponent.Output.OpenPage(SettingsComponent.Page.Privacy))
+        privacyOutput!!(PrivacyComponent.Output.OpenProfile(ChatId(7)))
+        assertIs<SettingsPanelComponent.Extra.Profile>(panel(written(state)).panels.value.extra?.instance)
+
+        // The extra page was an enum until 2026-12-26.
+        val old = StateKeeperDispatcher()
+        DefaultComponentContext(LifecycleRegistry().apply { resume() }, stateKeeper = old).childPanels(
+            source = PanelsNavigation<Unit, SettingsComponent.Page, OldExtra>(),
+            serializers = Triple(Unit.serializer(), SettingsComponent.Page.serializer(), OldExtra.serializer()),
+            initialPanels = { Panels(main = Unit, details = SettingsComponent.Page.About, extra = OldExtra.Licenses) },
+            mainFactory = { _, _ -> },
+            detailsFactory = { _, _ -> },
+            extraFactory = { _, _ -> },
+        )
+        assertNull(panel(written(old)).panels.value.details)
+    }
+
+    /** As a new process reads it. */
+    private fun written(state: StateKeeperDispatcher): StateKeeperDispatcher =
+        StateKeeperDispatcher(Json.decodeFromString(SerializableContainer.serializer(), Json.encodeToString(SerializableContainer.serializer(), state.save())))
+
+    @Serializable
+    private enum class OldExtra { Licenses }
 
     @Test
     fun emergencyWipeGoesToTheParentAndOpensNoSubpage() {

@@ -9,6 +9,7 @@ import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.storage.storing
+import com.yet1other.bit.domain.verify.VerificationRepository
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 
@@ -19,6 +20,7 @@ internal class PrivacyStoreFactory(
     private val settings: SettingsRepository,
     private val saved: SavedMessagesRepository,
     private val blocks: BlockRepository,
+    private val verification: VerificationRepository,
 ) {
     fun create(): PrivacyStore =
         object : PrivacyStore, Store<PrivacyStore.Intent, PrivacyStore.State, PrivacyStore.Label> by storeFactory.create(
@@ -41,6 +43,7 @@ internal class PrivacyStoreFactory(
                     }
                     scope.launch { saved.eraseOnWipe.collect { dispatch(PrivacyStore.Msg.EraseSavedLoaded(it)) } }
                     scope.launch { blocks.blocked.collect { dispatch(PrivacyStore.Msg.BlockedLoaded(it.size)) } }
+                    scope.launch { verification.verified.collect { dispatch(PrivacyStore.Msg.VerifiedLoaded(it.size)) } }
                 }
             }
         }
@@ -67,6 +70,7 @@ internal class PrivacyStoreFactory(
                 is PrivacyStore.Msg.TypingIndicatorLoaded -> copy(typingIndicator = msg.on)
                 is PrivacyStore.Msg.EraseSavedLoaded -> copy(eraseSaved = msg.on)
                 is PrivacyStore.Msg.BlockedLoaded -> copy(blocked = msg.count)
+                is PrivacyStore.Msg.VerifiedLoaded -> copy(verified = msg.count)
             }
     }
 }

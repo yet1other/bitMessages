@@ -15,6 +15,7 @@ import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.tab.settings.FakeBlocks
 import com.yet1other.bit.feature.tab.settings.FakeNotificationAccess
 import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
+import com.yet1other.bit.feature.tab.settings.FakeVerified
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.list.mapper.toModel
 import com.yet1other.bit.feature.tab.settings.list.mapper.toQrModel
@@ -78,7 +79,7 @@ class SettingsStoreTest {
     private val notificationAccess = FakeNotificationAccess()
 
     private fun store() =
-        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess, FakeBlocks()).create()
+        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess, FakeBlocks(), FakeVerified(2L to "Sam")).create()
 
     @BeforeTest
     fun setUp() {
@@ -122,7 +123,7 @@ class SettingsStoreTest {
 
         assertEquals(
             listOf(
-                SettingsComponent.Row.Privacy(readReceipts = true, blocked = 0, verified = 0),
+                SettingsComponent.Row.Privacy(readReceipts = true, blocked = 0, verified = 1),
                 SettingsComponent.Row.Notifications(
                     messages = true,
                     groups = false,
@@ -141,7 +142,7 @@ class SettingsStoreTest {
         )
         settings.readReceipts.value = false
         assertEquals(
-            SettingsComponent.Row.Privacy(readReceipts = false, blocked = 0, verified = 0),
+            SettingsComponent.Row.Privacy(readReceipts = false, blocked = 0, verified = 1),
             store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false).rows.first(),
         )
         settings.liveHistory.value = LiveHistory.OneDay

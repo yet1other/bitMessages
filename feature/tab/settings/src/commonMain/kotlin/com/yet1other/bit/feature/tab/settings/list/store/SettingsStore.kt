@@ -25,6 +25,8 @@ internal interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.Sta
         val fingerprintOpen: Boolean = false,
         /** How many peers are blocked. */
         val blocked: Int = 0,
+        /** How many are verified. */
+        val verified: Int = 0,
     )
 
     sealed interface Label {
@@ -46,6 +48,7 @@ internal interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.Sta
         data class TextOnLockScreenLoaded(val on: Boolean) : Msg
         data class BackgroundMeshLoaded(val on: Boolean) : Msg
         data class BlockedLoaded(val count: Int) : Msg
+        data class VerifiedLoaded(val count: Int) : Msg
         data object FingerprintToggled : Msg
     }
 }

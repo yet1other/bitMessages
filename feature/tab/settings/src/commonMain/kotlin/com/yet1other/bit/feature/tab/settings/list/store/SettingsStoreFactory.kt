@@ -14,6 +14,7 @@ import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.settings.NotificationSettingsRepository
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.storage.storing
+import com.yet1other.bit.domain.verify.VerificationRepository
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 
@@ -25,6 +26,7 @@ internal class SettingsStoreFactory(
     private val notifications: NotificationSettingsRepository,
     private val access: NotificationAccess,
     private val blocks: BlockRepository,
+    private val verification: VerificationRepository,
 ) {
     fun create(): SettingsStore =
         object : SettingsStore, Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> by storeFactory.create(
@@ -51,6 +53,7 @@ internal class SettingsStoreFactory(
                     scope.launch { settings.liveHistory.collect { dispatch(SettingsStore.Msg.LiveHistoryLoaded(it)) } }
                     scope.launch { settings.backgroundMesh.collect { dispatch(SettingsStore.Msg.BackgroundMeshLoaded(it)) } }
                     scope.launch { blocks.blocked.collect { dispatch(SettingsStore.Msg.BlockedLoaded(it.size)) } }
+                    scope.launch { verification.verified.collect { dispatch(SettingsStore.Msg.VerifiedLoaded(it.size)) } }
                     scope.launch {
                         access.permission.collect {
                             dispatch(SettingsStore.Msg.NotificationPermissionRead(it == NotificationPermission.Granted))
@@ -97,6 +100,7 @@ internal class SettingsStoreFactory(
                 is SettingsStore.Msg.TextOnLockScreenLoaded -> copy(textOnLockScreen = msg.on)
                 is SettingsStore.Msg.BackgroundMeshLoaded -> copy(backgroundMesh = msg.on)
                 is SettingsStore.Msg.BlockedLoaded -> copy(blocked = msg.count)
+                is SettingsStore.Msg.VerifiedLoaded -> copy(verified = msg.count)
                 SettingsStore.Msg.FingerprintToggled -> copy(fingerprintOpen = !fingerprintOpen)
             }
     }

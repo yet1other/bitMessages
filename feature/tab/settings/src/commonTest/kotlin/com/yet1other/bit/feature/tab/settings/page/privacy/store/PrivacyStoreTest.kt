@@ -13,6 +13,7 @@ import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.domain.storage.NotStoredException
 import com.yet1other.bit.feature.tab.settings.FakeBlocks
+import com.yet1other.bit.feature.tab.settings.FakeVerified
 import com.yet1other.bit.feature.tab.settings.page.privacy.mapper.toModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,7 +76,7 @@ class PrivacyStoreTest {
         }
     }
 
-    private fun store() = PrivacyStoreFactory(DefaultStoreFactory(), settings, saved, FakeBlocks(1L to "Alex")).create()
+    private fun store() = PrivacyStoreFactory(DefaultStoreFactory(), settings, saved, FakeBlocks(1L to "Alex"), FakeVerified(2L to "Sam")).create()
 
     @BeforeTest
     fun setUp() {
@@ -100,7 +101,7 @@ class PrivacyStoreTest {
 
         assertEquals(false, settings.readReceipts.value)
         assertEquals(false, settings.typingIndicator.value)
-        assertEquals(PrivacyStore.State(readReceipts = false, typingIndicator = false, blocked = 1), store.state)
+        assertEquals(PrivacyStore.State(readReceipts = false, typingIndicator = false, blocked = 1, verified = 1), store.state)
 
         store.accept(PrivacyStore.Intent.ToggleReadReceipts)
         assertEquals(true, settings.readReceipts.value)
@@ -123,7 +124,7 @@ class PrivacyStoreTest {
         val model = store().state.toModel()
 
         assertEquals(1, model.blocked)
-        assertTrue(model.verified.isEmpty())
+        assertEquals(1, model.verified)
     }
 
     @Test

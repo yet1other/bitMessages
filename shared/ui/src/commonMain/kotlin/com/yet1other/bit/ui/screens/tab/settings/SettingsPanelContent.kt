@@ -7,6 +7,7 @@ import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent
 import com.yet1other.bit.ui.common.AppChildPanels
+import com.yet1other.bit.ui.screens.profile.ProfileContent
 import com.yet1other.bit.ui.screens.tab.main.PanelPlaceholder
 import com.yet1other.bit.ui.screens.tab.settings.list.SettingsContent
 import com.yet1other.bit.ui.screens.tab.settings.page.about.AboutContent
@@ -20,7 +21,7 @@ import com.yet1other.bit.ui.screens.tab.settings.page.privacy.PrivacyContent
 
 /**
  * The Settings tab: the list, the open subpage and a page opened from it (the licenses, from About; the chat
- * backgrounds, from Appearance), one over the other or side by side (the component's mode). Side by side, the open
+ * backgrounds, from Appearance; a verified peer's profile, from Privacy), one over the other or side by side (the component's mode). Side by side, the open
  * page's row shows as selected and the subpage has no back button; a page opened from it always has one.
  */
 @Composable
@@ -58,6 +59,7 @@ fun SettingsPanelContent(
             when (val extra = it.instance) {
                 is SettingsPanelComponent.Extra.Licenses -> LicensesContent(extra.component)
                 is SettingsPanelComponent.Extra.Backgrounds -> ChatBackgroundsContent(extra.component)
+                is SettingsPanelComponent.Extra.Profile -> ProfileContent(extra.component)
             }
         },
         modifier = modifier,
