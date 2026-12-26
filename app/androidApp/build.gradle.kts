@@ -66,7 +66,9 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 in full mode, the default. What it must leave alone and why: proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
