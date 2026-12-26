@@ -14,16 +14,21 @@ import kotlinx.coroutines.flow.update
  */
 internal class KnownPeers(private val chats: ChatDao, private val verified: VerifyDao) {
     private val peers = MutableStateFlow<Set<PeerId>>(emptySet())
+    private val verifiedPeers = MutableStateFlow<Set<PeerId>>(emptySet())
 
-    operator fun contains(peer: PeerId): Boolean = peer in peers.value
+    operator fun contains(peer: PeerId): Boolean = peer in peers.value || peer in verifiedPeers.value
 
-    /** The user just sent [peer] a message, or verified it. */
+    /** The user just sent [peer] a message. */
     fun add(peer: PeerId) {
         if (peer !in peers.value) peers.update { it + peer }
     }
 
+    /** The user just verified [peer], or took it back: one they never wrote to is not known any more then. */
+    fun setVerified(peer: PeerId, verified: Boolean) = verifiedPeers.update { if (verified) it + peer else it - peer }
+
     /** Reads the stored marks, once per run. */
     suspend fun load() {
-        (chats.peersUserWroteTo() + verified.ids()).forEach { add(PeerId.of(it)) }
+        chats.peersUserWroteTo().forEach { add(PeerId.of(it)) }
+        verified.ids().forEach { setVerified(PeerId.of(it), true) }
     }
 }

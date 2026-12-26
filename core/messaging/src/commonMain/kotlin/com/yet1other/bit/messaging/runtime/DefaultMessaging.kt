@@ -263,7 +263,7 @@ class DefaultMessaging(
     private val known = KnownPeers(chats, verifiedRows)
     private val blocks = Blocks(blockRows)
     private val verifier = Verifier(
-        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::add, clock, wall, random,
+        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::setVerified, clock, wall, random,
     )
     private val liveFeed = LiveFeed()
 

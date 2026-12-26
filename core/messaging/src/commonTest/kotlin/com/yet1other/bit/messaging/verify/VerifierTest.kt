@@ -16,6 +16,7 @@ import com.yet1other.bit.messaging.ScanProgress
 import com.yet1other.bit.messaging.block.Blocks
 import com.yet1other.bit.messaging.block.SessionPastBlocks
 import com.yet1other.bit.messaging.inner.InnerPayload
+import com.yet1other.bit.messaging.live.KnownPeers
 import com.yet1other.bit.protocol.EstablishedPeer
 import com.yet1other.bit.protocol.PeerCapabilities
 import com.yet1other.bit.protocol.SessionCounters
@@ -69,6 +70,7 @@ class VerifierTest {
     }
 
     private lateinit var daos: DatabaseDaos
+    private lateinit var known: KnownPeers
 
     private suspend fun TestScope.verifier(session: SessionLayer): Verifier {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -76,10 +78,11 @@ class VerifierTest {
             AppDatabase((inMemoryDatabaseDriverFactory().create(null) as DriverResult.Ok).driver),
             AppDispatchers(default = dispatcher, io = dispatcher, unconfined = dispatcher),
         )
+        known = KnownPeers(daos.chats, daos.verified)
         val random = Random(1)
         val vault = DefaultKeyVault(MemorySecretStore()).also { it.createIdentity() }
         return Verifier(
-            backgroundScope, vault, daos.verified, isBlocked = { false }, onVerified = {},
+            backgroundScope, vault, daos.verified, isBlocked = { false }, onVerified = known::setVerified,
             MonotonicClock { testScheduler.currentTime }, WallClock { 1 }, RandomBytes { random.nextBytes(it) },
         ).also { it.attach(session, backgroundScope) }
     }
@@ -118,6 +121,20 @@ class VerifierTest {
         assertFalse(verifier.confirm(peer, them.fingerprint))
         session.fingerprint = them.fingerprint
         assertTrue(verifier.confirm(peer, them.fingerprint))
+    }
+
+    /** The announce gate keeps room for them. */
+    @Test
+    fun whoIsNotVerifiedAnyMoreIsOnlyKnownIfTheUserWroteToThem() = runTest {
+        val verifier = verifier(FakeSession())
+        daos.chats.recordPeer(ProvenPeer(peer.toBytes(), them.fingerprint, them.noiseStatic.publicKey, them.signing.publicKey), 0)
+        for (wrote in listOf(false, true)) {
+            if (wrote) known.add(peer)
+            assertTrue(verifier.confirm(peer, them.fingerprint))
+            assertTrue(peer in known)
+            assertTrue(verifier.unverify(peer))
+            assertEquals(wrote, peer in known)
+        }
     }
 
     @Test

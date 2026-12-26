@@ -51,7 +51,7 @@ internal class Verifier(
     private val vault: KeyVault,
     private val rows: VerifyDao,
     private val isBlocked: (PeerId) -> Boolean,
-    private val onVerified: (PeerId) -> Unit,
+    private val onVerified: (PeerId, Boolean) -> Unit,
     private val clock: MonotonicClock,
     private val wall: WallClock,
     private val random: RandomBytes,
@@ -70,7 +70,10 @@ internal class Verifier(
     private val toForget = HashSet<PeerId>()
     private val forgets = UntilStored<PeerId, Unit>(scope, "unverify a peer") { peer, _ ->
         marks.withLock {
-            if (peer in toForget) rows.unverify(peer.toBytes())
+            if (peer in toForget) {
+                rows.unverify(peer.toBytes())
+                onVerified(peer, false)
+            }
             toForget -= peer
         }
     }
@@ -166,12 +169,16 @@ internal class Verifier(
         val stored = databaseCall("verify a peer") { rows.verify(peer.toBytes(), fingerprint, wall.nowEpochMs()) }.getOrDefault(false)
         if (stored) {
             toForget -= peer
-            onVerified(peer)
+            onVerified(peer, true)
         }
         stored
     }
 
-    private suspend fun forget(peer: PeerId): Boolean = databaseCall("unverify a peer") { rows.unverify(peer.toBytes()) }.isSuccess
+    private suspend fun forget(peer: PeerId): Boolean = marks.withLock {
+        val gone = databaseCall("unverify a peer") { rows.unverify(peer.toBytes()) }.isSuccess
+        if (gone) onVerified(peer, false)
+        gone
+    }
 
     // --- the phone that scans ----------------------------------------------------------------------------
 
