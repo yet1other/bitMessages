@@ -24,7 +24,7 @@ alone. A simulation with 16, 32 and 50 decides before the screens: if the relays
 
 **Acks are one broadcast for all authors.** A member says "what I have": for each author the counter up to which nothing is missing, 5 B each, at most
 250 B. It is a group message of its own kind, encrypted and padded as every other, so relays see no difference. It goes 2 to 4 s after something new in a
-group of up to 8, 5 to 15 s in a larger one, by chance within that time, and at most one is on its way. So 50 members cost about 4 packets a second while
+group of up to 8, 5 to 15 s in a larger one, by chance within that time, and at most one is on its way. So 50 members cost about 5 packets a second (one neighbor may hand us 10) while
 people write and none in silence, however many texts and authors there are. "Delivered to 12 of 49" comes from these.
 
 **Keys**
@@ -70,10 +70,10 @@ then deleted.
 
 | | Cost with "what I have" | |
 |---|---|---|
-| 16 | about 1 packet/s while people write | small for a camp or a hike |
+| 16 | about 2 packets/s while people write | small for a camp or a hike |
 | 32 | about 3 | the safe step |
-| **50 (recommended)** | about 4; a new epoch is 49 directed messages, up to a minute when nobody has a session yet | needs the simulation |
-| 100 and more | 8 to 10, the whole share of broadcasts of one neighbor | only without "delivered to N", as a channel; not now |
+| **50 (recommended)** | about 5; a new epoch is 49 directed messages, up to a minute when nobody has a session yet | needs the simulation |
+| 100 and more | 10, the whole share of broadcasts of one neighbor | only without "delivered to N", as a channel; not now |
 
 ## Consequences
 
