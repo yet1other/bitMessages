@@ -25,6 +25,25 @@ opened the app. A messenger that relays for others has to keep running without b
 - **Notification** stays as it is: "Bluetooth mesh is on" in English and Russian, no names, messages, peers or counts.
   §7.3's "· 12 in this area" is dropped.
 
+## Amendment 2026-12-25: "Work in the background" can be switched off (Ruslan)
+- **In the notification** "Bluetooth mesh is on" there is one action, "Turn off in background". It needs no unlocking: it only makes this phone quieter.
+- **In Settings** a switch "Work in the background", on by default, turns it off and on again. Its text says what off means: messages come
+  and go only while the app is open.
+- **A setting of its own**, `backgroundMesh`, in the `setting` table; no migration. `meshOn` keeps its meaning (the mesh at all) and still has no switch.
+- **Off:** the service stops and its notification goes. While the app is on screen the mesh runs as before. When the app has been out of sight for 30 s the
+  mesh is stopped with `MeshRuntime.stop`: links are closed properly, so others see at once that this phone is gone, and what waits stays in the
+  Outbox. A picker or the camera over the app is shorter than that. When the app is opened the mesh starts again.
+- **No start by the system** while it is off: `MeshSystemStart` says no after a kill, a reboot and an update.
+- **On** again, in the settings: the service starts at once, since the app is on screen.
+- Relaying for others stops with it.
+- **Who decides:** the owner of the mesh's start (`core:data`) also stops it: the mesh runs while `meshOn` and (`backgroundMesh` or the app is on
+  screen, or left it less than 30 s ago). The service follows the same setting.
+- **A reply from a notification** that is still there while the mesh is stopped is stored and goes out when the app is opened.
+- **Live area:** a stop of our own is not leaving an area: no line "You left the area". The history is cleared by the usual rule at the next entry.
+- iOS gets the same switch with ADR-059.
+
+Needs `MeshRuntime.stop` (branch `m8/mesh-off`) first.
+
 ## Not in this decision
 - Background scan filter: the radio engineer's change in `core:transport` (background only).
 - Battery-optimisation link and the visible mesh switch: a later PR, with `MeshRuntime.stop`.
