@@ -200,8 +200,10 @@ internal class Verifier(
 
     private suspend fun FlowCollector<ScanProgress>.result(peer: PeerId, code: VerifyCode) {
         val answer = CompletableDeferred<ScanResult>()
-        val id = withContext(scope.coroutineContext.minusKey(Job)) { (++lastScan).also { scans[it] = answer } }
+        var id = 0L
         val over = try {
+            // Set in there: whoever leaves on the way back is taken out again too.
+            withContext(scope.coroutineContext.minusKey(Job)) { id = (++lastScan).also { scans[it] = answer } }
             take(VerifyEvent.ScanBegins(id, peer, OneTimeValue(code.oneTimeValue), clock.nowMs()))
             when (answer.await()) {
                 // The other phone has stored it: this one does too, also when the user leaves right now.
@@ -220,8 +222,10 @@ internal class Verifier(
                 ScanResult.Blocked -> ScanProgress.Failed.Blocked
             }
         } finally {
-            surely(VerifyEvent.ScanLeft(id))
-            scope.launch { scans.remove(id) }
+            scope.launch {
+                scans.remove(id)
+                take(VerifyEvent.ScanLeft(id))
+            }
         }
         emit(over)
     }
