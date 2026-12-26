@@ -50,6 +50,10 @@ internal class DefaultSettingsRepository(
 
     override suspend fun setMeshOn(on: Boolean) = stored { settings.put(MESH, if (on) ON else OFF) }
 
+    override val backgroundMesh: Flow<Boolean> = settings.value(BACKGROUND_MESH).map { it != OFF }.shown(READ)
+
+    override suspend fun setBackgroundMesh(on: Boolean) = stored { settings.put(BACKGROUND_MESH, if (on) ON else OFF) }
+
     override val about = AboutInfo(version = version.name, protocolVersion = SessionManager.PROTOCOL_VERSION)
 
     private companion object {
@@ -58,6 +62,7 @@ internal class DefaultSettingsRepository(
         const val READ_RECEIPTS = "read_receipts"
         const val TYPING_INDICATOR = "typing_indicator"
         const val MESH = "mesh"
+        const val BACKGROUND_MESH = "background_mesh"
         const val ON = "on"
         const val OFF = "off"
     }

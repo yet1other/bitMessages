@@ -87,4 +87,18 @@ class SettingsRepositoryTest {
         assertTrue(repository.meshOn.first())
         assertEquals(emptyList(), messageCalls, "the mesh setting deletes nothing")
     }
+
+    @Test
+    fun theMeshWorksInTheBackgroundUntilThatIsTurnedOff() = runTest {
+        assertTrue(repository.backgroundMesh.first(), "no row: on")
+
+        repository.setBackgroundMesh(false)
+        assertEquals("off", values.value["background_mesh"])
+        assertFalse(repository.backgroundMesh.first())
+        assertTrue(repository.meshOn.first(), "a setting of its own")
+        assertFalse(DefaultSettingsRepository(settingDao, messageDao, AppVersion("1.0")).backgroundMesh.first(), "read again after a restart")
+
+        repository.setBackgroundMesh(true)
+        assertTrue(repository.backgroundMesh.first())
+    }
 }

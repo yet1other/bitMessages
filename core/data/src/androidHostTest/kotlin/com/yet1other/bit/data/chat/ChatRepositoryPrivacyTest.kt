@@ -136,6 +136,8 @@ class ChatRepositoryPrivacyTest {
         override suspend fun setMeshOn(on: Boolean) {
             meshOn.value = on
         }
+        override val backgroundMesh = MutableStateFlow(true)
+        override suspend fun setBackgroundMesh(on: Boolean) = Unit
         override val about = AboutInfo(version = "test", protocolVersion = 1)
     }
 
