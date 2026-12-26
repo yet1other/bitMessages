@@ -10,6 +10,7 @@ import com.yet1other.bit.domain.storage.storing
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.service.MeshServiceController
 import com.yet1other.bit.service.MeshServiceFollower
+import com.yet1other.bit.service.MeshStopWakeLock
 import com.yet1other.bit.service.MeshSystemStart
 import com.yet1other.bit.service.RadioStateReporter
 import kotlinx.coroutines.Job
@@ -41,6 +42,15 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     var canTurnOffInBackground: Boolean = false
         private set
     private var followingSetting: Job? = null
+
+    private val wakeLock by lazy {
+        app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bitMessages:mesh-stop")
+            .apply { setReferenceCounted(false) }
+    }
+    private val stopWakeLock = MeshStopWakeLock(
+        acquire = { wakeLock.acquire(MeshStopWakeLock.LIMIT_MILLIS) },
+        release = { wakeLock.release() },
+    )
 
     private val controller = MeshServiceController(
         start = { app.startForegroundService(Intent(app, MeshService::class.java)) },
@@ -94,7 +104,9 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
         follower.follow()
         if (followingSetting != null || follower.stoppedForWipe) return
         followingSetting = scope.launch {
-            app.graph.settingsRepository.backgroundMesh.catch { emit(false) }.distinctUntilChanged().collect { on ->
+            val backgroundMesh = app.graph.settingsRepository.backgroundMesh.catch { emit(false) }.distinctUntilChanged()
+            launch { stopWakeLock.follow(radioState.inFront, backgroundMesh, app.graph.meshRuntime.mode) }
+            backgroundMesh.collect { on ->
                 canTurnOffInBackground = on
                 if (controller.wanted) service?.showAgain()
             }
