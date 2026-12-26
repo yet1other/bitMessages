@@ -438,6 +438,31 @@ class VerifySimTest {
         assertEquals(false to true, verified(p))
     }
 
+    /** Both were verified before, and A's disk refuses at the moment B says "different". */
+    @Test
+    fun aMarkThatADifferentCodeSpeaksAgainstGoesAsSoonAsTheDatabaseTakesIt() = runTest(timeout = 10.minutes) {
+        for (verifiedAgain in listOf(false, true)) {
+            val p = two(920)
+            val keys = p.a.node.sessions.establishedPeer(p.b.node.self)!!
+            assertTrue(p.a.node.runtime.verification.confirm(p.b.node.self, keys.fingerprint))
+            p.b.show()
+            p.a.scan(p.b.code!!.text)
+            asked(p)
+            p.a.node.disk.full()
+            assertTrue(p.b.answer(match = false))
+            over(p.a)
+            assertEquals(ScanProgress.SawDifferentCode(p.b.node.self), p.a.over, "the scan does not wait for the disk")
+            assertTrue(p.a.verified(p.b), "not stored yet")
+            p.a.node.disk.works()
+            // What the user confirms in between is newer than what waits.
+            if (verifiedAgain) assertTrue(p.a.node.runtime.verification.confirm(p.b.node.self, keys.fingerprint))
+            advanceTimeBy(61_000)
+            assertEquals(verifiedAgain, p.a.verified(p.b))
+            p.a.node.kill()
+            p.b.node.kill()
+        }
+    }
+
     @Test
     fun aWipeLeavesNobodyWaiting() = runTest(timeout = 10.minutes) {
         val p = two(918)

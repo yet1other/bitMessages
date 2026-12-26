@@ -7,6 +7,7 @@ import com.yet1other.bit.common.state.Timers
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.crypto.VerifyCode
 import com.yet1other.bit.crypto.VerifyNumbers
+import com.yet1other.bit.database.failure.UntilStored
 import com.yet1other.bit.database.failure.databaseCall
 import com.yet1other.bit.database.verify.VerifyDao
 import com.yet1other.bit.messaging.ScanProgress
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 
@@ -59,6 +62,16 @@ internal class Verifier(
     /** The scan of [VerifyState.scan] waits here. Used only in [scope]. */
     private val scans = HashMap<Long, CompletableDeferred<ScanResult>>()
     private var lastScan = 0L
+
+    /** Around every write of a mark, with [toForget]: a mark that the database did not take back yet, unless the user verified the peer anew since. */
+    private val marks = Mutex()
+    private val toForget = HashSet<PeerId>()
+    private val forgets = UntilStored<PeerId, Unit>(scope, "unverify a peer") { peer, _ ->
+        marks.withLock {
+            if (peer in toForget) rows.unverify(peer.toBytes())
+            toForget -= peer
+        }
+    }
 
     private val timers = Timers<VerifyTimer>(scope, clock) { surely(VerifyEvent.Fired(it, clock.nowMs())) }
     private val owner = ActorStateOwner(scope, VerifyState(), VerifyReducer, interpret = ::interpret)
@@ -147,10 +160,13 @@ internal class Verifier(
 
     override suspend fun unverify(peer: PeerId): Boolean = withContext(NonCancellable) { forget(peer) }
 
-    private suspend fun store(peer: PeerId, fingerprint: ByteArray): Boolean {
+    private suspend fun store(peer: PeerId, fingerprint: ByteArray): Boolean = marks.withLock {
         val stored = databaseCall("verify a peer") { rows.verify(peer.toBytes(), fingerprint, wall.nowEpochMs()) }.getOrDefault(false)
-        if (stored) onVerified(peer)
-        return stored
+        if (stored) {
+            toForget -= peer
+            onVerified(peer)
+        }
+        stored
     }
 
     private suspend fun forget(peer: PeerId): Boolean = databaseCall("unverify a peer") { rows.unverify(peer.toBytes()) }.isSuccess
@@ -184,7 +200,9 @@ internal class Verifier(
                     if (store(peer, code.fingerprint)) ScanProgress.Verified(peer) else ScanProgress.Failed.NotStored
                 }
                 ScanResult.Different -> withContext(NonCancellable) {
-                    forget(peer)
+                    // The user is not asked, so nobody would do it again: a mark must not outlive what speaks against it.
+                    marks.withLock { toForget += peer }
+                    forgets.put(peer, Unit)
                     ScanProgress.SawDifferentCode(peer)
                 }
                 ScanResult.TooOld -> ScanProgress.Failed.TooOld
