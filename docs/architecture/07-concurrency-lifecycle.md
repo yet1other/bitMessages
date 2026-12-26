@@ -29,7 +29,7 @@ flowchart TB
 | No shared mutable maps | Maps live inside the owner's state, are immutable (`persistentMapOf` style copy-on-write) and published as snapshots |
 | Callbacks become events | Blue Falcon and platform callbacks call `offer(event)`; they never touch state. Inbox full → event dropped, counter, link reset if it was a link event |
 | No blocking in owners | Crypto runs inline (fast); database and file I/O run as effects on `io`; results come back as events |
-| Cancellation | Stopping the runtime cancels its scope; owners persist nothing on cancel because every durable change was already committed |
+| Cancellation | `MeshRuntime.stop()` puts what was on its way back into the Outbox, closes the links within 2 s, zeroes the session keys and then cancels the scope of the run; a start after it, or during it, makes a new run (ADR-054); owners persist nothing on cancel because every durable change was already committed |
 | Main thread | Only UI and Decompose. The template rule holds: the root component is created on the main thread |
 
 ## 7.2 Runtime modes
@@ -46,7 +46,7 @@ flowchart TB
 
 | Item | Decision | Source |
 |---|---|---|
-| Foreground service | `MeshService`, `foregroundServiceType="connectedDevice"`, permission `FOREGROUND_SERVICE_CONNECTED_DEVICE`; started when the runtime leaves `Stopped`, stopped by Bluetooth mesh off or wipe | <https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device> |
+| Foreground service | `MeshService`, `foregroundServiceType="connectedDevice"`, permission `FOREGROUND_SERVICE_CONNECTED_DEVICE`; started when the runtime leaves `Stopped`, stopped when the runtime is `Stopped` again (Bluetooth mesh off, or 30 s after the app left the screen with "Work in the background" off) or by a wipe | <https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device> |
 | Notification | ongoing, low importance: "Bluetooth mesh is on", nothing else (no names, messages, peers or counts); tap opens C2 | same, ADR-054 |
 | Message notifications | one per chat, channel "Messages"; no text while the phone is locked unless "Text on lock screen" is on; tap opens the chat | ADR-058, ADR-057 |
 | Start without an activity | sticky restart after a kill, `BOOT_COMPLETED` after the first unlock, `MY_PACKAGE_REPLACED`; each only through the launch and with permission, identity and the mesh setting (ADR-054) | <https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start> |
