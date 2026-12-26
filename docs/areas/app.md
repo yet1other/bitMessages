@@ -165,6 +165,9 @@
 - 2026-12-26: to try the scanner on the emulator: `-camera-back imagefile:<png>` with a QR code on the left third of a 1280x960 picture.
 - 2026-12-26: Settings panel: the extra page is a sealed config now; a state saved with the old enum is caught in `restorePanels` and opens the list. A change of a saved config always needs this.
 - 2026-12-26: a release build with R8 needs keep rules for Bouncy Castle (`-keep class org.bouncycastle.** { *; }`, `-dontwarn javax.naming.**`), else the app crashes at start. With them the app starts and scans; CameraX and zxing-cpp bring their own rules.
+- 2026-12-26: the question about a scanned code opens only through `confirmCodeSlot` (`feature:verify`): one component per request, no answer in its first second, the next one waits until the answer before it is stored, an answered id never opens again. Show such a dialog in `key(component)`: without it the next question is drawn into the same window and a finger that is down answers it.
+- 2026-12-26: a component behind another tab is stopped, not destroyed, and `AppPresence.onScreen` stays true: what must end when nobody sees the page needs `lifecycle.subscribe(onStart, onStop)` too.
+- 2026-12-26: a `rememberSaveable` "asked" outlives a permission given "Only this time": the system ends the process and the answer is `NotAsked` again. Ask when the state says `NotAsked`, not only when the flag is off.
 
 ## Open items
 - 2026-12-26: Open: an app that is left before its first frame gets no service (Android refuses), and the mesh still starts and is frozen with its radio on. With work in the background off, core:data could help: in the 30 s after a leave the wish is Keep, not Run.
