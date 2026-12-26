@@ -19,7 +19,8 @@ import kotlin.concurrent.Volatile
 
 /**
  * The one platform radio, handed to the graph as a generation that the emergency wipe can switch off (step 1 of
- * architecture §6.6) without a stop in the mesh runtime, which has none yet (interim until `MeshRuntime.stop()`).
+ * architecture §6.6). The stop of the mesh cannot do that: it closes links in turn and does not say when the radio is
+ * silent, so it only comes after ([MeshSwitch]).
  *
  * [fence] stops scanning and advertising, disconnects every link of the current generation, and from then on drops
  * its commands and events, so the runtime of the wiped identity can neither send nor receive. On iOS, [next] makes
