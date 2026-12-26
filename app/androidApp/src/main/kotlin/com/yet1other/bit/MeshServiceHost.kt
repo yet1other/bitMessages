@@ -182,6 +182,8 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
                     controller.adopt()
                     service = started
                     follow()
+                    // The setting may be known already, and the first notification was made without it.
+                    started.showAgain()
                 } else if (service == null) {
                     started.stopSelf(startId)
                 }
