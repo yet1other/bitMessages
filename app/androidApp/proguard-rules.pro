@@ -1,21 +1,18 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 rules of the release build, on top of proguard-android-optimize.txt and what the libraries bring themselves
+# (kotlinx.serialization, DataStore, KSafe, CameraX, zxing-cpp, Compose, Metro). Activities, services, receivers and the
+# FileProvider are kept from the manifest. app/androidApp/check-minified.sh runs the crypto on the result.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# The source is open, so names hide nothing: without obfuscation a crash report is readable as it is. It is also what
+# verifyReleaseApkHasNoDebugTools and strandedNotification (core:transport) go by: both look for a class by its name.
+-dontobfuscate
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Bouncy Castle registers its algorithms by class name when the provider is made, and cryptography-kotlin asks it for them by
+# algorithm name. One that is missing fails only when it is used, so the whole library stays. Its three provider packages alone
+# would save 1.4 MB, and that would have to be proven again for each version.
+-keep class org.bouncycastle.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Its LDAP certificate stores need JNDI, which Android does not have. Nothing here looks up a certificate.
+-dontwarn javax.naming.**
+
+# BlueFalconRadio.strandedNotification compares its simpleName: it must not be merged into another class.
+-keep,allowshrinking class dev.bluefalcon.peripheral.android.AndroidNotificationCompletionAmbiguousException
