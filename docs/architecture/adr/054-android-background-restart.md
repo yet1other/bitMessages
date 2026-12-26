@@ -36,6 +36,10 @@ opened the app. A messenger that relays for others has to keep running without b
 - **No start by the system** while it is off: `MeshSystemStart` says no after a kill, a reboot and an update.
 - **On** again, in the settings: the service starts at once, since the app is on screen.
 - Relaying for others stops with it.
+- **Who decides:** the owner of the mesh's start (`core:data`) also stops it: the mesh runs while `meshOn` and (`backgroundMesh` or the app is on
+  screen, or left it less than 30 s ago). The service follows the same setting.
+- **A reply from a notification** that is still there while the mesh is stopped is stored and goes out when the app is opened.
+- **Live area:** a stop of our own is not leaving an area: no line "You left the area". The history is cleared by the usual rule at the next entry.
 - iOS gets the same switch with ADR-059.
 
 Needs `MeshRuntime.stop` (branch `m8/mesh-off`) first.
