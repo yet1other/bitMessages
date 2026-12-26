@@ -12,5 +12,6 @@ class PreviewAuthorMenuComponent(
     override val model: Value<AuthorMenuComponent.Model> = MutableValue(AuthorMenuComponent.Model(name))
 
     override fun onMessagePrivatelyClicked() = onOutput(AuthorMenuComponent.Output.MessagePrivately)
+    override fun onBlockClicked() = onOutput(AuthorMenuComponent.Output.Block)
     override fun onDismissed() = onOutput(AuthorMenuComponent.Output.Dismissed)
 }

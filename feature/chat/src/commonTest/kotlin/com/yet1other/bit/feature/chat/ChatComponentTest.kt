@@ -1,8 +1,5 @@
 package com.yet1other.bit.feature.chat
 
-import com.yet1other.bit.domain.chat.MessagePhoto
-import com.yet1other.bit.domain.chat.PhotoAlbum
-import com.yet1other.bit.domain.chat.PhotoState
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.backhandler.BackDispatcher
@@ -14,6 +11,7 @@ import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import com.yet1other.bit.common.AppDispatchers
+import com.yet1other.bit.common.decompose.coroutineScope
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.domain.audio.EncodedVoice
 import com.yet1other.bit.domain.chat.ChatEntry
@@ -26,16 +24,19 @@ import com.yet1other.bit.domain.chat.ChatRepository
 import com.yet1other.bit.domain.chat.ChatSummary
 import com.yet1other.bit.domain.chat.DeleteMessagesResult
 import com.yet1other.bit.domain.chat.DeliveryStatus
-import com.yet1other.bit.domain.chat.HistoryPlace
 import com.yet1other.bit.domain.chat.EditResult
-import com.yet1other.bit.domain.chat.MessageDetails
 import com.yet1other.bit.domain.chat.FileState
+import com.yet1other.bit.domain.chat.HistoryPlace
+import com.yet1other.bit.domain.chat.MessageDetails
 import com.yet1other.bit.domain.chat.MessageFile
 import com.yet1other.bit.domain.chat.MessageKey
+import com.yet1other.bit.domain.chat.MessagePhoto
 import com.yet1other.bit.domain.chat.MessageVoice
-import com.yet1other.bit.domain.chat.VoiceState
+import com.yet1other.bit.domain.chat.PhotoAlbum
+import com.yet1other.bit.domain.chat.PhotoState
 import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.chat.SetReactionsResult
+import com.yet1other.bit.domain.chat.VoiceState
 import com.yet1other.bit.domain.identity.IdentityKeysView
 import com.yet1other.bit.domain.identity.IdentityRepository
 import com.yet1other.bit.domain.identity.IdentityState
@@ -44,12 +45,17 @@ import com.yet1other.bit.domain.outbox.OutboxItem
 import com.yet1other.bit.domain.outbox.OutboxRepository
 import com.yet1other.bit.domain.outbox.SendAgainResult
 import com.yet1other.bit.domain.peer.Avatar
+import com.yet1other.bit.domain.peer.Peer
+import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.domain.photo.Photo
 import com.yet1other.bit.domain.photo.PhotoLimits
 import com.yet1other.bit.domain.saved.SavedItem
 import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.saved.SavedSummary
 import com.yet1other.bit.domain.storage.NotStoredException
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.feature.chat.dialog.clear.DefaultClearHistoryComponentFactory
 import com.yet1other.bit.feature.chat.dialog.delete.DefaultDeleteMessagesComponentFactory
 import com.yet1other.bit.feature.chat.dialog.delete.DeleteMessagesComponent
@@ -64,7 +70,6 @@ import com.yet1other.bit.feature.chat.menu.message.MessageMenuComponent
 import com.yet1other.bit.feature.chat.panel.attach.AttachPanelComponent.Item
 import com.yet1other.bit.feature.chat.panel.attach.DefaultAttachPanelComponentFactory
 import com.yet1other.bit.feature.chat.panel.emoji.DefaultEmojiPanelComponentFactory
-import com.yet1other.bit.domain.photo.Photo
 import com.yet1other.bit.feature.chat.photos.PhotosComponent
 import com.yet1other.bit.feature.chat.photos.PickedPhoto
 import com.yet1other.bit.feature.chat.photos.testPhotos
@@ -83,9 +88,9 @@ import com.yet1other.bit.feature.chat.sheet.reactions.ReactionsComponent
 import com.yet1other.bit.feature.chat.sheet.reactions.store.ReactionsStoreFactory
 import com.yet1other.bit.feature.chat.sheet.text.DefaultSelectTextComponentFactory
 import com.yet1other.bit.feature.chat.sheet.text.SelectTextComponent
+import com.yet1other.bit.feature.chat.store.ChatClearer
 import com.yet1other.bit.feature.chat.store.ChatDrafts
 import com.yet1other.bit.feature.chat.store.ChatEditor
-import com.yet1other.bit.feature.chat.store.ChatClearer
 import com.yet1other.bit.feature.chat.store.ChatOpener
 import com.yet1other.bit.feature.chat.store.ChatSender
 import com.yet1other.bit.feature.chat.store.ChatStoreFactory
@@ -103,16 +108,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.launchIn
-import com.yet1other.bit.domain.peer.Peer
-import com.yet1other.bit.domain.peer.PeerId
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -376,7 +379,7 @@ class ChatComponentTest {
         val wallClock = WallClock { clock.toEpochMilliseconds() }
         lifecycle.resume()
         return DefaultChatComponentFactory(
-            storeFactory = ChatStoreFactory(storeFactory, repository, history, drafts, ChatSender(repository, drafts, AppDispatchers()), testChatVoices(repository, player), ChatClearer(history, AppDispatchers()), ChatEditor(repository, AppDispatchers()), ChatOpener(repository, AppDispatchers()), outbox, testChatPlaces()),
+            storeFactory = ChatStoreFactory(storeFactory, repository, history, drafts, ChatSender(repository, drafts, AppDispatchers()), testChatVoices(repository, player), ChatClearer(history, AppDispatchers()), ChatEditor(repository, AppDispatchers()), ChatOpener(repository, AppDispatchers()), outbox, testChatPlaces(), blocks),
             chats = repository,
             wallClock = wallClock,
             messageMenu = DefaultMessageMenuComponentFactory(),
@@ -407,7 +410,192 @@ class ChatComponentTest {
                 PreviewSendFileComponent(onOutput = onOutput)
             },
             files = ChatFiles(repository, ChatOpener(repository, AppDispatchers()), AppDispatchers(io = Dispatchers.Unconfined)),
+            blockPeer = BlockPeerComponent.Factory { context, peer, nickname, onOutput ->
+                // As the real one: it stores in its own scope, which ends with the dialog.
+                val scope = context.coroutineScope()
+                PreviewBlockPeerComponent(PeerName(nickname, peer.code)) { output ->
+                    if (output != BlockPeerComponent.Output.Blocked) return@PreviewBlockPeerComponent onOutput(output)
+                    scope.launch { onOutput(if (blocks.block(peer)) output else BlockPeerComponent.Output.NotSaved) }
+                }
+            },
         )(context, ChatId(1)) { outputs += it }
+    }
+
+    private val sam = alex.copy(id = PeerId(0x3F2A_0000_0000_0001), nickname = "Sam")
+    private val blocks = TestBlocks { id, on ->
+        if (id == sam.id) privateHeader.value = privateHeader.value.copy(peer = sam.copy(blocked = on))
+    }
+
+    private fun ChatComponent.blockDialog() = (dialogSlot.value.child?.instance as? ChatComponent.Dialog.Block)?.component
+
+    private fun ChatComponent.chatMenu() = assertIs<ChatComponent.Menu.Chat>(menuSlot.value.child?.instance).component
+
+    @Test
+    fun blockIsInTheMenuOfAPrivateChatAndUnblockWhileBlocked() {
+        privateHeader.value = privateHeader.value.copy(peer = sam)
+        val chat = chat()
+        chat.onMoreClicked()
+        assertEquals(PeerName("Sam", "3F2A"), chat.chatMenu().model.value.peer)
+
+        chat.chatMenu().onItemClicked(ChatMenuComponent.ChatMenuItem.Block)
+        assertNotNull(chat.blockDialog()).onBlockClicked()
+        assertNull(chat.blockDialog())
+        assertTrue(chat.model.value.composer.blocked)
+
+        chat.onMoreClicked()
+        assertTrue(ChatMenuComponent.ChatMenuItem.Block !in chat.chatMenu().model.value.items)
+        chat.chatMenu().onItemClicked(ChatMenuComponent.ChatMenuItem.Unblock)
+        assertFalse(chat.model.value.composer.blocked)
+
+        privateHeader.value = privateHeader.value.copy(peer = null)
+        chat.onMoreClicked()
+        assertTrue(ChatMenuComponent.ChatMenuItem.Block !in chat.chatMenu().model.value.items, "nobody is known behind the code")
+    }
+
+    @Test
+    fun theHeaderSaysBlockedBeforeTheBlockReturns() {
+        privateHeader.value = privateHeader.value.copy(peer = sam)
+        val gate = CompletableDeferred<Unit>()
+        blocks.gate = gate
+        val chat = chat()
+        val notices = noticesOf(chat)
+        chat.onMoreClicked()
+        chat.chatMenu().onItemClicked(ChatMenuComponent.ChatMenuItem.Block)
+        assertNotNull(chat.blockDialog()).onBlockClicked()
+
+        assertNull(chat.blockDialog())
+        assertTrue(chat.model.value.composer.blocked)
+        gate.complete(Unit)
+        assertNull(chat.blockDialog())
+        assertEquals(emptyList(), notices)
+        assertEquals(listOf(sam.id to true), blocks.asked)
+    }
+
+    @Test
+    fun whatWasOpenIsRestoredAndClosesWhenTheHeaderSaysBlocked() {
+        val open = listOf<Pair<(ChatComponent) -> Unit, (ChatComponent) -> Any?>>(
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")) } to { it.menuSlot.value.child },
+            { it: ChatComponent -> it.onEmojiPanelClicked() } to { it.panelSlot.value.child },
+            { it: ChatComponent -> it.onAttachClicked(emptyList()) } to { it.panelSlot.value.child },
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")); it.messageMenu().onMoreReactionsClicked() } to { it.sheetSlot.value.child },
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")); it.messageMenu().onActionClicked(MessageMenuComponent.MessageAction.Delete) } to { it.dialogSlot.value.child },
+        )
+        for ((index, step) in open.withIndex()) {
+            headerLate = MutableStateFlow(privateHeader.value.copy(peer = sam))
+            val state = StateKeeperDispatcher()
+            val first = chat(DefaultComponentContext(lifecycle, state, InstanceKeeperDispatcher(), BackDispatcher()))
+            step.first(first)
+            assertNotNull(step.second(first), "$index")
+
+            val header = MutableStateFlow<ChatHeader?>(null)
+            headerLate = header
+            val again = chat(DefaultComponentContext(lifecycle, StateKeeperDispatcher(state.save()), InstanceKeeperDispatcher(), BackDispatcher()))
+            assertNotNull(step.second(again), "$index, restored")
+            header.value = privateHeader.value.copy(peer = sam.copy(blocked = true))
+            assertNull(step.second(again), "$index, blocked")
+        }
+    }
+
+    @Test
+    fun savedMessagesHasNoBlock() {
+        savedChat = true
+        val chat = chat()
+        chat.onMoreClicked()
+        assertEquals(listOf(ChatMenuComponent.ChatMenuItem.Search), chat.chatMenu().model.value.items)
+    }
+
+    @Test
+    fun whatIsOpenAndGoesToThePeerClosesWithABlock() {
+        privateHeader.value = privateHeader.value.copy(peer = sam)
+        val chat = chat()
+        val open = listOf<Pair<() -> Unit, () -> Any?>>(
+            { chat.onMessageClicked(MessageKey("b")) } to { chat.menuSlot.value.child },
+            { chat.onEmojiPanelClicked() } to { chat.panelSlot.value.child },
+            { chat.onAttachClicked(emptyList()) } to { chat.panelSlot.value.child },
+            { chat.onMicClicked() } to { chat.recorderSlot.value.child },
+            { chat.onFilePicked { FileCopy.TooLarge } } to { chat.pageSlot.value.child },
+            { chat.onMoreReactionsClicked(MessageKey("b")) } to { chat.sheetSlot.value.child },
+        )
+        for ((index, step) in open.withIndex()) {
+            step.first()
+            assertNotNull(step.second(), "$index")
+            runBlocking { blocks.block(sam.id) }
+            assertNull(step.second(), "$index")
+            step.first()
+            if (index != 0) assertNull(step.second(), "$index, while blocked")
+            runBlocking { blocks.unblock(sam.id) }
+        }
+        assertEquals(0, voicesSent.size + textsSent.size)
+    }
+
+    @Test
+    fun theMenuOfAMessageOffersOnlyWhatStaysOnThisPhoneWhileBlocked() {
+        statusOfB = DeliveryStatus.Failed
+        privateHeader.value = privateHeader.value.copy(peer = sam.copy(blocked = true))
+        val chat = chat()
+        chat.onMessageClicked(MessageKey("b"))
+
+        val menu = chat.messageMenu().model.value
+        assertEquals(emptyList(), menu.reactions)
+        assertEquals(
+            setOf(
+                MessageMenuComponent.MessageAction.Copy, MessageMenuComponent.MessageAction.SelectText, MessageMenuComponent.MessageAction.Forward,
+                MessageMenuComponent.MessageAction.Info, MessageMenuComponent.MessageAction.Select, MessageMenuComponent.MessageAction.Delete,
+            ),
+            menu.actions.toSet(),
+        )
+    }
+
+    @Test
+    fun somebodyInTheLiveAreaIsBlockedFromTheirMessageOrNameWithUndo() = runTest(main) {
+        liveChat = true
+        val lines = MutableStateFlow<List<ChatEntry>>(emptyList())
+        liveLines = lines
+        val theirs = ChatMessage(MessageKey("a"), "Buy now", mine = false, status = null, at = at, author = alex)
+        val yours = ChatMessage(MessageKey("b"), "No", mine = true, status = null, at = at)
+        blocks.onChange = { _, on -> lines.value = if (on) listOf(yours) else listOf(theirs, yours) }
+        lines.value = listOf(theirs, yours)
+        val chat = chat()
+        val notices = mutableListOf<ChatComponent.Notice>()
+        backgroundScope.launch { chat.notices.collect { notices += it } }
+
+        chat.onMessageClicked(MessageKey("b"))
+        assertFalse(MessageMenuComponent.MessageAction.Block in chat.messageMenu().model.value.actions, "yours")
+        chat.messageMenu().onDismissed()
+
+        chat.onMessageClicked(MessageKey("a"))
+        assertEquals(PeerName("Alex", "371C"), chat.messageMenu().model.value.author)
+        chat.messageMenu().onActionClicked(MessageMenuComponent.MessageAction.Block)
+        assertNotNull(chat.blockDialog()).onBlockClicked()
+        assertEquals(listOf<ChatComponent.Notice>(ChatComponent.Notice.Blocked(alex.id, PeerName("Alex", "371C"))), notices)
+        chat.onUndoBlockClicked(alex.id)
+        assertEquals(listOf(alex.id to true, alex.id to false), blocks.asked)
+
+        blocks.stores = false
+        chat.onAuthorClicked(MessageKey("a"))
+        chat.authorMenu().component.onBlockClicked()
+        assertNotNull(chat.blockDialog()).onBlockClicked()
+        assertNull(chat.blockDialog())
+        assertEquals<ChatComponent.Notice>(ChatComponent.Notice.NotSaved, notices.last())
+    }
+
+    @Test
+    fun whatWasOpenOnAMessageOfSomebodyBlockedInTheLiveAreaCloses() {
+        liveChat = true
+        val lines = MutableStateFlow<List<ChatEntry>>(
+            listOf(ChatMessage(MessageKey("a"), "Buy now", mine = false, status = null, at = at, author = alex)),
+        )
+        liveLines = lines
+        val chat = chat()
+        chat.onMessageSwiped(MessageKey("a"))
+        assertNotNull(chat.model.value.composer.reply)
+        chat.onMessageClicked(MessageKey("a"))
+
+        lines.value = emptyList()
+
+        assertNull(chat.menuSlot.value.child)
+        assertNull(chat.model.value.composer.reply)
+        assertNull(chat.model.value.selection)
     }
 
     private fun ChatComponent.messageMenu(): MessageMenuComponent =
@@ -1559,13 +1747,13 @@ class ChatComponentTest {
     }
 
     @Test
-    fun theLiveMenuHasReplyAndCopy() {
+    fun theLiveMenuHasReplyCopyAndBlock() {
         liveChat = true
         val chat = chat()
 
         chat.onMessageClicked(MessageKey("a"))
         val menu = chat.messageMenu()
-        assertEquals(listOf(MessageMenuComponent.MessageAction.Reply, MessageMenuComponent.MessageAction.Copy, MessageMenuComponent.MessageAction.SelectText), menu.model.value.actions)
+        assertEquals(listOf(MessageMenuComponent.MessageAction.Reply, MessageMenuComponent.MessageAction.Copy, MessageMenuComponent.MessageAction.SelectText, MessageMenuComponent.MessageAction.Block), menu.model.value.actions)
         assertTrue(menu.model.value.reactions.isEmpty())
         menu.onActionClicked(MessageMenuComponent.MessageAction.Reply)
         assertEquals(PeerName("Alex", "371C"), chat.model.value.composer.reply?.author)
@@ -1662,7 +1850,7 @@ class ChatComponentTest {
 
         assertEquals(PeerName("Alex", "371C"), reopened { it.onAuthorClicked(MessageKey("a")) }.authorMenu().component.model.value.name)
         assertEquals(
-            listOf(MessageMenuComponent.MessageAction.Reply, MessageMenuComponent.MessageAction.Copy, MessageMenuComponent.MessageAction.SelectText),
+            listOf(MessageMenuComponent.MessageAction.Reply, MessageMenuComponent.MessageAction.Copy, MessageMenuComponent.MessageAction.SelectText, MessageMenuComponent.MessageAction.Block),
             reopened { it.onMessageClicked(MessageKey("a")) }.messageMenu().model.value.actions,
         )
     }

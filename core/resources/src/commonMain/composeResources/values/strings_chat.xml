@@ -77,7 +77,8 @@
     <string name="chat_note_waits_photos">These photos go when %1$s is nearby.</string>
     <string name="chat_note_waits_file">This file goes when %1$s is nearby.</string>
     <string name="chat_note_waits_message">This message goes when %1$s is nearby.</string>
-    <string name="chat_note_failed">Not delivered. The Outbox time limit ended.</string>
+    <!-- Its time in the Outbox ended, or a block cancelled it: nothing tells them apart. -->
+    <string name="chat_note_failed">Not delivered.</string>
     <string name="chat_note_too_old">Not delivered. Too old to send again.</string>
     <string name="chat_note_paused">Paused: %1$s is out of range. Resumes when %1$s is back.</string>
     <string name="chat_quote_missing">The original message is not here</string>
@@ -95,6 +96,10 @@
     <string name="chat_reaction_peer">%1$s reacted %2$s. Double tap to add the same</string>
     <string name="chat_reaction_mine">Your reaction: %1$s. Double tap to remove</string>
     <string name="chat_reaction_mine_pending">Your reaction: %1$s, waiting to be delivered. Double tap to remove</string>
+    <!-- The same where a tap does nothing: the peer is blocked. -->
+    <string name="chat_reaction_both_shown">You and %1$s reacted %2$s</string>
+    <string name="chat_reaction_peer_shown">%1$s reacted %2$s</string>
+    <string name="chat_reaction_mine_shown">Your reaction: %1$s</string>
     <plurals name="chat_reaction_limit">
         <item quantity="one">You can add up to %1$d reaction to a message.</item>
         <item quantity="other">You can add up to %1$d reactions to a message.</item>
@@ -204,7 +209,7 @@
     <string name="chat_replying_to">Replying to %1$s: %2$s</string>
     <string name="chat_cancel_reply">Cancel reply</string>
     <string name="chat_blocked_title">You blocked %1$s</string>
-    <string name="chat_blocked_body">%1$s cannot send you messages or get your photo.</string>
+    <string name="chat_blocked_body">%1$s cannot write to you.</string>
     <string name="chat_unblock">Unblock</string>
     <string name="chat_scroll_latest">Scroll down</string>
     <string name="chat_edit">Edit</string>

@@ -29,6 +29,7 @@ import com.yet1other.bit.domain.outbox.canSendAgain
 import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.domain.storage.storing
+import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.chat.ChatComponent.Dialog
 import com.yet1other.bit.feature.chat.ChatComponent.FileRequest
 import com.yet1other.bit.feature.chat.ChatComponent.FileTap
@@ -44,8 +45,9 @@ import com.yet1other.bit.feature.chat.dialog.delete.DeleteMessagesComponent
 import com.yet1other.bit.feature.chat.emoji.EmojiText
 import com.yet1other.bit.feature.chat.files.ChatFiles
 import com.yet1other.bit.feature.chat.files.FilePlace
-import com.yet1other.bit.feature.chat.mapper.fileBody
+import com.yet1other.bit.feature.chat.mapper.captions
 import com.yet1other.bit.feature.chat.mapper.clockOf
+import com.yet1other.bit.feature.chat.mapper.fileBody
 import com.yet1other.bit.feature.chat.mapper.hasMenu
 import com.yet1other.bit.feature.chat.mapper.toModel
 import com.yet1other.bit.feature.chat.mapper.voiceClock
@@ -60,10 +62,11 @@ import com.yet1other.bit.feature.chat.photos.PickedPhoto
 import com.yet1other.bit.feature.chat.sendfile.PickedFile
 import com.yet1other.bit.feature.chat.sendfile.SendFileComponent
 import com.yet1other.bit.feature.chat.sheet.emoji.EmojiPickerComponent
+import com.yet1other.bit.feature.chat.sheet.forward.ForwardComponent
+import com.yet1other.bit.feature.chat.sheet.forward.ForwardResult
 import com.yet1other.bit.feature.chat.sheet.info.MessageInfoComponent
 import com.yet1other.bit.feature.chat.sheet.reactions.ReactionsComponent
 import com.yet1other.bit.feature.chat.sheet.text.SelectTextComponent
-import com.yet1other.bit.feature.chat.mapper.captions
 import com.yet1other.bit.feature.chat.store.ChatStore
 import com.yet1other.bit.feature.chat.store.ChatStoreFactory
 import com.yet1other.bit.feature.chat.store.album
@@ -72,14 +75,13 @@ import com.yet1other.bit.feature.chat.store.canGoAgain
 import com.yet1other.bit.feature.chat.store.captioned
 import com.yet1other.bit.feature.chat.store.covered
 import com.yet1other.bit.feature.chat.store.editable
-import com.yet1other.bit.feature.chat.store.reacted
 import com.yet1other.bit.feature.chat.store.forwardable
 import com.yet1other.bit.feature.chat.store.leastFar
+import com.yet1other.bit.feature.chat.store.reacted
+import com.yet1other.bit.feature.chat.store.withoutPeer
 import com.yet1other.bit.feature.chat.viewer.PhotoViewerComponent
 import com.yet1other.bit.feature.chat.voice.VoiceRecorderComponent
 import dev.zacsweers.metro.Inject
-import com.yet1other.bit.feature.chat.sheet.forward.ForwardComponent
-import com.yet1other.bit.feature.chat.sheet.forward.ForwardResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -121,6 +123,7 @@ internal class DefaultChatComponent(
     private val viewer: PhotoViewerComponent.Factory,
     private val sendFile: SendFileComponent.Factory,
     private val files: ChatFiles,
+    private val blockPeer: BlockPeerComponent.Factory,
     private val chat: ChatId,
     private val onOutput: (Output) -> Unit,
 ) : ChatComponent, ComponentContext by componentContext {
@@ -286,10 +289,17 @@ internal class DefaultChatComponent(
     private var early = emptyList<PickedPhoto>()
     private var earlyFile: PickedFile? = null
 
+    /** As the overlays that are open know it. */
+    private var blocked = false
+
     init {
         // After the page's slot, which it opens.
         val watch = store.asValue().subscribe { state ->
             if (state.header == null) return@subscribe
+            if (state.blocked != blocked) {
+                blocked = state.blocked
+                onBlockedChanged()
+            }
             val photos = early
             early = emptyList()
             onPhotosPicked(photos)
@@ -300,6 +310,31 @@ internal class DefaultChatComponent(
         lifecycle.doOnDestroy {
             watch.cancel()
             early.forEach(PickedPhoto::discard)
+        }
+    }
+
+    /** What is open and goes to the peer closes with a block, and nothing of it is sent. What stays on this phone stays open. */
+    private fun onBlockedChanged() {
+        // They offer what the chat allowed before.
+        when (menuSlot.value.child?.configuration) {
+            is MenuConfig.Message, is MenuConfig.Chat -> menuNavigation.dismiss()
+            else -> Unit
+        }
+        if (!blocked) return
+        when (sheetSlot.value.child?.instance) {
+            is Sheet.EmojiPicker, is Sheet.Reactions -> sheetNavigation.dismiss()
+            else -> Unit
+        }
+        when (val open = dialogSlot.value.child?.configuration) {
+            is DialogConfig.Block -> dialogNavigation.dismiss()
+            is DialogConfig.Delete -> if (open.allMine) dialogNavigation.dismiss()
+            else -> Unit
+        }
+        panelNavigation.dismiss()
+        recorderNavigation.dismiss()
+        when (pageSlot.value.child?.instance) {
+            is Page.Photos, is Page.File -> pageNavigation.dismiss()
+            else -> Unit
         }
     }
 
@@ -334,13 +369,15 @@ internal class DefaultChatComponent(
 
     /**
      * The author and link menus are drawn at their message: without it nothing is on screen, and Back would close nothing
-     * visible. A message out of the window has no row either.
+     * visible. A message out of the window has no row either. The menu of somebody else's message in the Live area goes with it: they were
+     * blocked.
      */
     private fun closeWithoutMessage(state: ChatStore.State) {
         if (!state.loaded) return
         val at = when (val open = menuSlot.value.child?.configuration) {
             is MenuConfig.Author -> open.key
             is MenuConfig.Link -> open.key
+            is MenuConfig.Message -> if (open.author != null) open.key else return
             else -> return
         }
         if (state.messages.none { it.key.value == at }) menuNavigation.dismiss()
@@ -360,11 +397,11 @@ internal class DefaultChatComponent(
     private fun can(what: (ChatCapabilities) -> Boolean): Boolean = store.state.can?.let(what) == true
 
     /** For a restored menu: the header is not loaded yet then. */
-    private fun capabilities(saved: Boolean, live: Boolean): ChatCapabilities = when {
+    private fun capabilities(saved: Boolean, live: Boolean, blocked: Boolean): ChatCapabilities = when {
         saved -> ChatKind.Saved
         live -> ChatKind.Live
         else -> ChatKind.Private("")
-    }.capabilities
+    }.capabilities.let { if (blocked) it.withoutPeer() else it }
 
     private fun menu(config: MenuConfig, context: ComponentContext): Menu =
         when (config) {
@@ -377,14 +414,20 @@ internal class DefaultChatComponent(
                 val bubble = MessageMenuComponent.Bubble(body, config.time, config.mine)
                 Menu.Message(
                     messageMenu(
-                        context, bubble, config.reactions.toSet(), capabilities(config.saved, config.live).let { if (config.canForward) it else it.copy(canForward = false) }, config.notSent, config.canRetry, config.canEdit, config.fileHere,
+                        context, bubble, config.reactions.toSet(), capabilities(config.saved, config.live, config.blocked).let { if (config.canForward) it else it.copy(canForward = false) }, config.notSent, config.canRetry, config.canEdit, config.fileHere,
+                        author = config.author?.let { PeerName(config.authorNickname, it.code) },
                     ) { onMessageMenuOutput(key, it) },
                 )
             }
-            is MenuConfig.Chat -> Menu.Chat(chatMenu(context, capabilities(config.saved, config.live), config.muted, ::onChatMenuOutput))
+            is MenuConfig.Chat -> Menu.Chat(
+                chatMenu(
+                    context, capabilities(config.saved, config.live, config.blocked), config.muted,
+                    config.peer?.let { ChatMenuComponent.Peer(PeerName(config.nickname, it.code), config.blocked) }, ::onChatMenuOutput,
+                ),
+            )
             is MenuConfig.Author -> Menu.Author(
                 MessageKey(config.key),
-                authorMenu(context, PeerName(config.nickname, config.peer.code)) { onAuthorMenuOutput(config.peer, it) },
+                authorMenu(context, PeerName(config.nickname, config.peer.code)) { onAuthorMenuOutput(config, it) },
             )
             is MenuConfig.Link -> Menu.Link(
                 MessageKey(config.key),
@@ -493,6 +536,19 @@ internal class DefaultChatComponent(
                     if (output == ClearHistoryComponent.Output.Cleared) store.accept(ChatStore.Intent.ClearHistory)
                 },
             )
+            is DialogConfig.Block -> Dialog.Block(
+                blockPeer(context, config.peer, config.nickname) { output ->
+                    dialogNavigation.dismiss()
+                    when (output) {
+                        BlockPeerComponent.Output.Blocked ->
+                            if (config.peer != store.state.header?.peer?.id) {
+                                ownNotices.tryEmit(Notice.Blocked(config.peer, PeerName(config.nickname, config.peer.code)))
+                            }
+                        BlockPeerComponent.Output.NotSaved -> ownNotices.tryEmit(Notice.NotSaved)
+                        BlockPeerComponent.Output.Cancelled -> Unit
+                    }
+                },
+            )
         }
 
     /** Delete for everyone is offered only when every message is yours (and still here). */
@@ -532,6 +588,7 @@ internal class DefaultChatComponent(
                 request(key) { FileRequest.Save(key, it, file.name) }
             }
             MessageMenuComponent.MessageAction.Edit -> edit(setOf(key))
+            MessageMenuComponent.MessageAction.Block -> store.state.message(key)?.author?.let { openBlock(it.id, it.nickname) }
             // Copy: the UI has put the text on the clipboard.
             MessageMenuComponent.MessageAction.Copy -> ownNotices.tryEmit(Notice.Copied)
         }
@@ -542,14 +599,21 @@ internal class DefaultChatComponent(
         // The recorder has the composer's place, and its note would end up over the edit.
         if (recorderSlot.value.child != null) return
         val kind = kind() ?: return
+        if (!can { it.canEdit }) return
         val message = store.state.editable(keys) ?: return
         if (message.canBeEdited(kind, now())) store.accept(ChatStore.Intent.StartEdit(message.key)) else ownNotices.tryEmit(Notice.TooOldToEdit)
     }
 
-    private fun onAuthorMenuOutput(peer: PeerId, output: AuthorMenuComponent.Output) {
+    private fun onAuthorMenuOutput(author: MenuConfig.Author, output: AuthorMenuComponent.Output) {
         menuNavigation.dismiss()
-        if (output == AuthorMenuComponent.Output.MessagePrivately) store.accept(ChatStore.Intent.MessagePrivately(peer))
+        when (output) {
+            AuthorMenuComponent.Output.MessagePrivately -> store.accept(ChatStore.Intent.MessagePrivately(author.peer))
+            AuthorMenuComponent.Output.Block -> openBlock(author.peer, author.nickname)
+            AuthorMenuComponent.Output.Dismissed -> Unit
+        }
     }
+
+    private fun openBlock(peer: PeerId, nickname: String?) = dialogNavigation.activate(DialogConfig.Block(peer, nickname))
 
     private fun onChatMenuOutput(output: ChatMenuComponent.Output) {
         menuNavigation.dismiss()
@@ -561,9 +625,8 @@ internal class DefaultChatComponent(
             ChatMenuComponent.ChatMenuItem.Unmute -> store.accept(ChatStore.Intent.SetMuted(on = false))
             ChatMenuComponent.ChatMenuItem.ClearHistory ->
                 if (can { it.canDelete && it.canDeleteMessages }) dialogNavigation.activate(DialogConfig.ClearHistory)
-            // Not offered by the Default menu.
-            ChatMenuComponent.ChatMenuItem.Block,
-            -> Unit
+            ChatMenuComponent.ChatMenuItem.Block -> store.state.header?.peer?.let { openBlock(it.id, it.nickname) }
+            ChatMenuComponent.ChatMenuItem.Unblock -> onUnblockClicked()
         }
     }
 
@@ -587,7 +650,13 @@ internal class DefaultChatComponent(
         val kind = kind() ?: return
         if (!kind.capabilities.hasMenu) return
         val muted = store.state.header?.muted == true
-        menuNavigation.activate(MenuConfig.Chat(saved = kind == ChatKind.Saved, live = kind == ChatKind.Live, muted = muted))
+        val peer = store.state.header?.peer
+        menuNavigation.activate(
+            MenuConfig.Chat(
+                saved = kind == ChatKind.Saved, live = kind == ChatKind.Live, muted = muted,
+                peer = peer?.id, nickname = peer?.nickname, blocked = store.state.blocked,
+            ),
+        )
     }
 
     override fun onAuthorClicked(key: MessageKey) {
@@ -605,6 +674,8 @@ internal class DefaultChatComponent(
         if (store.state.messages.none { it.key == key }) return
         val album = store.state.album(key)
         val message = album.first()
+        val blocked = store.state.blocked
+        val author = message.author?.takeUnless { message.mine }
         menuNavigation.activate(
             MenuConfig.Message(
                 key = key.value,
@@ -615,16 +686,19 @@ internal class DefaultChatComponent(
                 saved = kind == ChatKind.Saved,
                 live = kind == ChatKind.Live,
                 notSent = message.notSent,
-                canRetry = album.any { it.canGoAgain && canSendAgain(it.at, now()) },
+                canRetry = !blocked && album.any { it.canGoAgain && canSendAgain(it.at, now()) },
                 voiceMs = message.voice?.duration?.inWholeMilliseconds,
                 voiceLevels = message.voice?.waveform?.map { it / 255f }.orEmpty(),
                 needsUpdate = message.needsUpdate,
-                canEdit = recorderSlot.value.child == null && store.state.editable(setOf(key))?.canBeEdited(kind, now()) == true,
+                canEdit = !blocked && recorderSlot.value.child == null && store.state.editable(setOf(key))?.canBeEdited(kind, now()) == true,
                 photo = message.photo != null,
                 fileName = message.file?.name,
                 fileBytes = message.file?.size,
                 fileHere = message.file?.state == FileState.Complete,
                 canForward = album.any(store.state::forwardable),
+                blocked = blocked,
+                author = author?.id,
+                authorNickname = author?.nickname,
             ),
         )
     }
@@ -669,7 +743,7 @@ internal class DefaultChatComponent(
     }
 
     override fun onEmojiPanelClicked() {
-        if (panelSlot.value.child?.instance is Panel.Emoji) panelNavigation.dismiss() else panelNavigation.activate(PanelConfig.Emoji)
+        if (panelSlot.value.child?.instance is Panel.Emoji) panelNavigation.dismiss() else if (!store.state.blocked) panelNavigation.activate(PanelConfig.Emoji)
     }
 
     override fun onComposerFocused() = panelNavigation.dismiss()
@@ -782,7 +856,7 @@ internal class DefaultChatComponent(
 
     private fun tapOn(key: MessageKey): FileTap? {
         val message = store.state.message(key) ?: return null
-        return fileBody(message, message.file ?: return null).tap
+        return fileBody(message, message.file ?: return null, store.state.blocked).tap
     }
 
     override fun onFileCancelClicked(key: MessageKey) {
@@ -822,7 +896,11 @@ internal class DefaultChatComponent(
 
     override fun onEditedMessageClicked() = store.accept(ChatStore.Intent.ShowEdited)
 
-    override fun onUnblockClicked() = Unit
+    override fun onUnblockClicked() {
+        store.state.header?.peer?.let { store.accept(ChatStore.Intent.Unblock(it.id)) }
+    }
+
+    override fun onUndoBlockClicked(peer: PeerId) = store.accept(ChatStore.Intent.Unblock(peer))
 
     override fun onSelectionCancelled() = store.accept(ChatStore.Intent.ClearSelection)
 
@@ -884,11 +962,24 @@ internal class DefaultChatComponent(
             val fileHere: Boolean = false,
             /** False for photos that are not here yet or covered, and for files. */
             val canForward: Boolean = true,
+            /** The peer of the chat was blocked when the menu opened. */
+            val blocked: Boolean = false,
+            /** Somebody else who wrote it where several people write. */
+            val author: PeerId? = null,
+            val authorNickname: String? = null,
         ) : MenuConfig
 
         @Serializable
-        /** [muted]: as the chat was when the menu opened, so Unmute shows in place of Mute. */
-        data class Chat(val saved: Boolean = false, val live: Boolean = false, val muted: Boolean = false) : MenuConfig
+        /** [muted] and [blocked]: as the chat was when the menu opened, so Unmute and Unblock show in place of Mute and Block. */
+        data class Chat(
+            val saved: Boolean = false,
+            val live: Boolean = false,
+            val muted: Boolean = false,
+            /** Of a private chat, once they are known. */
+            val peer: PeerId? = null,
+            val nickname: String? = null,
+            val blocked: Boolean = false,
+        ) : MenuConfig
 
         /** Who wrote the message [key], as named when the menu opened. */
         @Serializable
@@ -925,6 +1016,9 @@ internal class DefaultChatComponent(
 
         @Serializable
         data object ClearHistory : DialogConfig
+
+        @Serializable
+        data class Block(val peer: PeerId, val nickname: String?) : DialogConfig
     }
 
     @Serializable
@@ -977,11 +1071,12 @@ internal class DefaultChatComponentFactory(
     private val viewer: PhotoViewerComponent.Factory,
     private val sendFile: SendFileComponent.Factory,
     private val files: ChatFiles,
+    private val blockPeer: BlockPeerComponent.Factory,
 ) : ChatComponent.Factory {
     override fun invoke(componentContext: ComponentContext, chat: ChatId, onOutput: (Output) -> Unit): ChatComponent =
         DefaultChatComponent(
             componentContext, storeFactory, chats, wallClock, messageMenu, chatMenu, authorMenu, linkMenu, messageInfo, selectText, emojiPicker, emojiPanel, attachPanel, reactions,
-            deleteMessages, clearHistory, forward, recorder, photos, viewer, sendFile, files,
+            deleteMessages, clearHistory, forward, recorder, photos, viewer, sendFile, files, blockPeer,
             chat,
             onOutput,
         )

@@ -5,6 +5,7 @@ import com.arkivanov.mvikotlin.core.store.SimpleBootstrapper
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
+import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.storage.storing
@@ -17,6 +18,7 @@ internal class PrivacyStoreFactory(
     private val storeFactory: StoreFactory,
     private val settings: SettingsRepository,
     private val saved: SavedMessagesRepository,
+    private val blocks: BlockRepository,
 ) {
     fun create(): PrivacyStore =
         object : PrivacyStore, Store<PrivacyStore.Intent, PrivacyStore.State, PrivacyStore.Label> by storeFactory.create(
@@ -38,6 +40,7 @@ internal class PrivacyStoreFactory(
                         settings.typingIndicator.collect { dispatch(PrivacyStore.Msg.TypingIndicatorLoaded(it)) }
                     }
                     scope.launch { saved.eraseOnWipe.collect { dispatch(PrivacyStore.Msg.EraseSavedLoaded(it)) } }
+                    scope.launch { blocks.blocked.collect { dispatch(PrivacyStore.Msg.BlockedLoaded(it.size)) } }
                 }
             }
         }
@@ -63,6 +66,7 @@ internal class PrivacyStoreFactory(
                 is PrivacyStore.Msg.ReadReceiptsLoaded -> copy(readReceipts = msg.on)
                 is PrivacyStore.Msg.TypingIndicatorLoaded -> copy(typingIndicator = msg.on)
                 is PrivacyStore.Msg.EraseSavedLoaded -> copy(eraseSaved = msg.on)
+                is PrivacyStore.Msg.BlockedLoaded -> copy(blocked = msg.count)
             }
     }
 }

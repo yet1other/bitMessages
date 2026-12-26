@@ -1,6 +1,7 @@
 package com.yet1other.bit.notifications
 
 import com.yet1other.bit.domain.chat.ChatId
+import com.yet1other.bit.domain.chat.MessageKey
 import kotlin.time.Instant
 
 /** What the notification of one chat shows (ADR-058). There is one per chat; a new message replaces it. */
@@ -14,6 +15,14 @@ data class MessageNotification(
     val label: String,
     /** The user lets the text show while the phone is locked. */
     val textOnLockScreen: Boolean,
+    /**
+     * The message in [text]: "Reply" and "Mark as read" are offered, and read up to it. Null: neither is, because the notification
+     * shows no message to answer.
+     */
+    val answers: MessageKey?,
+    val actions: ActionLabels,
+    /** "Not sent": the last reply from this notification, shown with [text] until the chat is read. */
+    val notSent: String?,
     /** Messages not read yet in this chat. */
     val unread: Int,
     val at: Instant,
@@ -26,10 +35,17 @@ data class MessageNotification(
 
 /** Draws notifications: `NotificationManager` on Android, `UNUserNotificationCenter` on iOS. Decides nothing. */
 interface MessageNotificationPresenter {
-    fun show(notification: MessageNotification)
+    /** [done]: the system has it. On any thread. */
+    fun show(notification: MessageNotification, done: () -> Unit = {})
 
     fun clear(chat: ChatId)
 
+    /** The erasing of a wipe has started: nothing is posted any more by an earlier [clear]. */
+    fun stop() = Unit
+
     /** The chats with a notification on the phone now, also from an earlier process. One the user swiped away is not there. */
     suspend fun shown(): Set<ChatId>
+
+    /** False when the user lets this phone never show the text of a notification (iOS, "Show Previews: Never"). */
+    suspend fun showsText(): Boolean = true
 }

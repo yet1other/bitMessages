@@ -143,6 +143,9 @@ internal interface ChatStore : Store<ChatStore.Intent, ChatStore.State, ChatStor
          * chat and its messages ([ChatCapabilities.canDelete], [ChatCapabilities.canDeleteMessages]).
          */
         data object ClearHistory : Intent
+
+        /** Takes back the block of [peer]: the one of a private chat, or somebody just blocked in the Live area. */
+        data class Unblock(val peer: PeerId) : Intent
     }
 
     data class State(
@@ -200,14 +203,17 @@ internal interface ChatStore : Store<ChatStore.Intent, ChatStore.State, ChatStor
         /** The message [key], in the window or kept. */
         fun message(key: MessageKey): ChatMessage? = messages.firstOrNull { it.key == key } ?: kept.firstOrNull { it.key == key }
 
-        /** Null until the header is loaded: nothing that depends on the kind is done before. */
-        val can: ChatCapabilities? get() = header?.kind?.capabilities
+        /** You blocked the peer of this private chat (ADR-060): it can be read, and nothing goes to them. The draft stays. */
+        val blocked: Boolean get() = header?.peer?.blocked == true
+
+        /** Null until the header is loaded: nothing that depends on the kind is done before. Less while [blocked]. */
+        val can: ChatCapabilities? get() = header?.kind?.capabilities?.let { if (blocked) it.withoutPeer() else it }
 
         /** Nobody is in the Live area: what you send is kept as not sent. */
         val nobodyNear: Boolean get() = header?.inArea == 0
 
         val canSend: Boolean
-            get() = editing == null && !committing && normalized(text) != null
+            get() = editing == null && !committing && !blocked && normalized(text) != null
 
         /** The edited text can be stored; also when it is the old one, which only ends the edit. */
         val canSaveEdit: Boolean
@@ -338,7 +344,19 @@ internal interface ChatStore : Store<ChatStore.Intent, ChatStore.State, ChatStor
     }
 }
 
-/** Yours, and its Outbox time limit ended. It stays until you send it again or delete it. */
+/** What is left while the peer is blocked: everything that stays on this phone. */
+internal fun ChatCapabilities.withoutPeer(): ChatCapabilities = copy(
+    hasGreeting = false,
+    canReply = false,
+    reactionsPerPerson = 0,
+    canDeleteForEveryone = false,
+    canEdit = false,
+    canAttach = false,
+    showsTyping = false,
+    sendsVoice = false,
+)
+
+/** Yours, and its Outbox time limit ended or a block cancelled it. It stays until you send it again or delete it. */
 internal val ChatMessage.failed: Boolean get() = mine && status == DeliveryStatus.Failed
 
 /** Yours, and Send again offers it once more: it [failed], or its offer was stopped or ended. */

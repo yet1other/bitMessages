@@ -1,17 +1,17 @@
-package com.yet1other.bit.feature.profile.dialog.block
+package com.yet1other.bit.feature.block
 
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
-import com.yet1other.bit.feature.profile.dialog.block.BlockPeerComponent.Output
+import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.feature.block.BlockPeerComponent.Output
 
 /** For Compose previews and UI tests. */
 class PreviewBlockPeerComponent(
-    nickname: String? = "Sam",
-    code: String = "7C41",
+    name: PeerName = PeerName("Sam", "7C41"),
     private val onOutput: (Output) -> Unit = {},
 ) : BlockPeerComponent {
 
-    override val model: Value<BlockPeerComponent.Model> = MutableValue(BlockPeerComponent.Model(nickname, code))
+    override val model: Value<BlockPeerComponent.Model> = MutableValue(BlockPeerComponent.Model(name))
 
     override fun onBlockClicked() = onOutput(Output.Blocked)
 

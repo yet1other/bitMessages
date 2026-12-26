@@ -182,4 +182,32 @@ class BackgroundDeliveryTest {
         runCurrent()
         assertLoans(borrowed = 1, open = false)
     }
+
+    @Test
+    fun coveredWorkAnswersOnceWhenItIsDoneOrWhenTheTimeIsOver() {
+        val time = FakeTime()
+        var answers = 0
+
+        val done = time.cover { answers++ }
+        assertEquals(0, answers)
+        done()
+        done()
+        assertEquals(1 to null, answers to time.open)
+
+        val late = time.cover { answers++ }
+        time.open?.invoke()
+        late()
+        assertEquals(2 to null, answers to time.open)
+    }
+
+    @Test
+    fun workWithNoTimeOrOneThatIsOverAtOnceIsAnsweredToo() {
+        var answers = 0
+        FakeTime().apply { lends = false }.cover { answers++ }()
+        assertEquals(1, answers)
+
+        val time = FakeTime().apply { expiresAtOnce = true }
+        time.cover { answers++ }()
+        assertEquals(2 to null, answers to time.open)
+    }
 }

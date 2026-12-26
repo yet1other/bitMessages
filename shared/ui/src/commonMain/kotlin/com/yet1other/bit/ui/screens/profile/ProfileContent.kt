@@ -73,13 +73,14 @@ import com.yet1other.bit.ui.common.FloatingBarDefaults
 import com.yet1other.bit.ui.common.FloatingTitlePill
 import com.yet1other.bit.ui.common.FloatingTitlePillDefaults
 import com.yet1other.bit.ui.common.FloatingTopBar
+import com.yet1other.bit.ui.common.NotSavedSnackbar
 import com.yet1other.bit.ui.common.PeerAvatar
 import com.yet1other.bit.ui.common.PeerNameLine
 import com.yet1other.bit.ui.common.isLargeText
 import com.yet1other.bit.ui.common.peerNameSpoken
 import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
-import com.yet1other.bit.ui.screens.profile.dialog.block.BlockPeerDialog
+import com.yet1other.bit.ui.screens.block.BlockPeerDialog
 import com.yet1other.bit.ui.screens.profile.menu.more.ProfileMenu
 import com.yet1other.bit.ui.screens.profile.page.verify.VerifyContent
 import com.yet1other.bit.ui.screens.profile.page.verify.mono
@@ -187,6 +188,7 @@ fun ProfileContent(component: ProfileComponent, modifier: Modifier = Modifier) {
                     }
                 },
             )
+            NotSavedSnackbar(component.notSaved, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
         }
     }
     when (val dialog = dialogSlot.child?.instance) {

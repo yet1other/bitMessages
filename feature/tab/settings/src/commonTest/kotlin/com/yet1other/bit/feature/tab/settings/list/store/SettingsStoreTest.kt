@@ -12,6 +12,7 @@ import com.yet1other.bit.domain.settings.AboutInfo
 import com.yet1other.bit.domain.settings.LiveHistory
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.settings.ThemeMode
+import com.yet1other.bit.feature.tab.settings.FakeBlocks
 import com.yet1other.bit.feature.tab.settings.FakeNotificationAccess
 import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
@@ -73,7 +74,7 @@ class SettingsStoreTest {
     private val notificationAccess = FakeNotificationAccess()
 
     private fun store() =
-        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess).create()
+        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess, FakeBlocks()).create()
 
     @BeforeTest
     fun setUp() {

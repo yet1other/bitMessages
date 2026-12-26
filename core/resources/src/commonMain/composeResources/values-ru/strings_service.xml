@@ -6,4 +6,9 @@
     <!-- A new message in a private chat: the channel, and what stands in place of the text while it may not show. -->
     <string name="notification_messages_channel">Сообщения</string>
     <string name="notification_new_message">Новое сообщение</string>
+    <!-- The second action of that notification, beside Reply; it is narrow. -->
+    <string name="notification_mark_read">Прочитано</string>
+    <!-- After a reply from the notification; the second when its text is in the composer of the chat. -->
+    <string name="notification_reply_not_sent">Не отправлено</string>
+    <string name="notification_reply_kept">Не отправлено. Текст остался в чате.</string>
 </resources>

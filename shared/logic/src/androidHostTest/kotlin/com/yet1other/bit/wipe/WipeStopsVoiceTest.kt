@@ -141,7 +141,7 @@ class WipeStopsVoiceTest {
                 log += "deleteFiles"
                 drafts.deleteRecursively()
             }
-            override fun clearSystemTraces() = Unit
+            override suspend fun clearSystemTraces() = Unit
         },
         audio,
         FileSwitch(MemoryFileDisk()),

@@ -81,8 +81,8 @@
     <string name="settings_blocked_since">Blocked %1$s</string>
     <string name="settings_unblock">Unblock</string>
     <string name="settings_unblock_label">Unblock %1$s</string>
+    <string name="settings_unblocked">%1$s unblocked</string>
     <string name="settings_blocked_empty">No blocked peers.</string>
-    <string name="settings_done">Done</string>
 
     <!-- Notifications -->
     <string name="settings_notif_allow">Allow notifications</string>

@@ -20,12 +20,13 @@ import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yet1other.bit.feature.chat.menu.author.AuthorMenuComponent
 import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.peerNameSpoken
+import com.yet1other.bit.ui.common.peerNameText
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * The author's menu (Live-states "Tap nickname"): a 232 dp dropdown at the name above the bubble (put it in the name's
- * Box), titled with the name for screen readers. Message privately (lock); Block joins it with M5.
+ * Box), titled with the name for screen readers. Message privately (lock) and "Block Alex" (block).
  */
 @Composable
 internal fun AuthorMenu(component: AuthorMenuComponent) {
@@ -45,6 +46,15 @@ internal fun AuthorMenu(component: AuthorMenuComponent) {
             onClick = component::onMessagePrivatelyClicked,
             leadingIcon = {
                 Icon(painterResource(Res.drawable.ic_lock), contentDescription = null, modifier = Modifier.size(AppTokens.Size.icon))
+            },
+            colors = MenuDefaults.itemColors(textColor = colors.onSurface, leadingIconColor = colors.onSurfaceVariant),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(Res.string.profile_block, peerNameText(model.name)), style = MaterialTheme.typography.bodyLarge) },
+            onClick = component::onBlockClicked,
+            leadingIcon = {
+                Icon(painterResource(Res.drawable.ic_block), contentDescription = null, modifier = Modifier.size(AppTokens.Size.icon))
             },
             colors = MenuDefaults.itemColors(textColor = colors.onSurface, leadingIconColor = colors.onSurfaceVariant),
             contentPadding = PaddingValues(horizontal = 12.dp),

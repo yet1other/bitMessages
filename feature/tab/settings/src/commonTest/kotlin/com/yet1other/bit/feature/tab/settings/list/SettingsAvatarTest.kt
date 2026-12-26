@@ -20,6 +20,7 @@ import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.domain.storage.NotStoredException
 import com.yet1other.bit.feature.avatar.AvatarPickerComponent
 import com.yet1other.bit.feature.avatar.PreviewAvatarPickerComponent
+import com.yet1other.bit.feature.tab.settings.FakeBlocks
 import com.yet1other.bit.feature.tab.settings.FakeNotificationAccess
 import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
 import com.yet1other.bit.feature.tab.settings.dialog.nickname.EditNicknameComponent
@@ -156,7 +157,7 @@ class SettingsAvatarTest {
     private fun settings(stateKeeper: StateKeeperDispatcher = StateKeeperDispatcher()): SettingsComponent {
         val access = FakeNotificationAccess()
         val factory = DefaultSettingsComponentFactory(
-            SettingsStoreFactory(DefaultStoreFactory(), identity, Preferences, FakeNotificationSettings(), access),
+            SettingsStoreFactory(DefaultStoreFactory(), identity, Preferences, FakeNotificationSettings(), access, FakeBlocks()),
             SettingsChildFactories(
                 myQrCode = MyQrCodeComponent.Factory { _, _, _ -> error("No dialog here") },
                 editNickname = EditNicknameComponent.Factory { _, _, _ -> error("No dialog here") },

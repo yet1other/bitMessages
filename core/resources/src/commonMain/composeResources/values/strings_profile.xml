@@ -49,7 +49,9 @@
     <string name="profile_unblock">Unblock %1$s</string>
     <string name="profile_menu_unpair">Unpair fast transfer</string>
     <string name="profile_block_title">Block %1$s?</string>
-    <string name="profile_block_body">%1$s cannot send you messages. You can unblock %1$s in Settings, Privacy.</string>
+    <string name="profile_block_body">%1$s cannot write to you and is not told. What still waits to go to them is not sent. They can still see your name and that your phone is nearby. You can unblock them in Settings, Privacy.</string>
+    <!-- The snackbar after a block, with Undo. -->
+    <string name="block_done">%1$s blocked</string>
     <string name="profile_block_confirm">Block</string>
 
     <!-- Verify: titles and method -->

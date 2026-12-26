@@ -18,8 +18,8 @@ internal fun SettingsStore.State.toModel(about: AboutInfo, controlsLockScreenTex
     status = null,
     canShowMyQrCode = identity != null,
     rows = listOf(
-        // Blocking and verification come with M5.
-        SettingsComponent.Row.Privacy(readReceipts = readReceipts, blocked = 0, verified = 0),
+        // Verification comes with M5.
+        SettingsComponent.Row.Privacy(readReceipts = readReceipts, blocked = blocked, verified = 0),
         // Groups (M6) and reactions do not notify yet.
         SettingsComponent.Row.Notifications(
             messages = notifyMessages && notificationsAllowed,

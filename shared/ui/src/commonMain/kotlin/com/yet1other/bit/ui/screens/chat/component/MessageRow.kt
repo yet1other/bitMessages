@@ -66,8 +66,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.yet1other.bit.feature.chat.ChatComponent.Author
+import com.yet1other.bit.domain.chat.MessageKey
 import com.yet1other.bit.feature.chat.ChatComponent.Arrival
+import com.yet1other.bit.feature.chat.ChatComponent.Author
 import com.yet1other.bit.feature.chat.ChatComponent.Body
 import com.yet1other.bit.feature.chat.ChatComponent.FileTap
 import com.yet1other.bit.feature.chat.ChatComponent.Item
@@ -75,30 +76,32 @@ import com.yet1other.bit.feature.chat.ChatComponent.Note
 import com.yet1other.bit.feature.chat.ChatComponent.Quote
 import com.yet1other.bit.feature.chat.ChatComponent.Reactions
 import com.yet1other.bit.resources.*
+import com.yet1other.bit.resources.chat_reaction_both_shown
+import com.yet1other.bit.resources.chat_reaction_mine_shown
+import com.yet1other.bit.resources.chat_reaction_peer_shown
 import com.yet1other.bit.resources.saved_forwarded_from
 import com.yet1other.bit.ui.common.AvatarSize
 import com.yet1other.bit.ui.common.PeerAvatar
-import com.yet1other.bit.ui.common.fileSpoken
 import com.yet1other.bit.ui.common.PeerNameLine
 import com.yet1other.bit.ui.common.ReactionChipItem
 import com.yet1other.bit.ui.common.ReactionChipRow
 import com.yet1other.bit.ui.common.ReactionOverflowChip
 import com.yet1other.bit.ui.common.ReplySwipe
 import com.yet1other.bit.ui.common.ReplySwipeIcon
+import com.yet1other.bit.ui.common.fileSpoken
 import com.yet1other.bit.ui.common.focusRing
 import com.yet1other.bit.ui.common.peerNameSpoken
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.common.rememberReplySwipe
 import com.yet1other.bit.ui.common.replySwipe
 import com.yet1other.bit.ui.common.swipedBy
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import com.yet1other.bit.ui.screens.chat.photo.PhotoTiles
 import com.yet1other.bit.ui.screens.chat.photo.showPhotosText
-import com.yet1other.bit.domain.chat.MessageKey
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 /** Between an author's avatar and the bubbles. */
 private val AvatarGap = 8.dp
@@ -142,7 +145,8 @@ internal fun MessageRow(
     onLongPress: () -> Unit,
     onReply: () -> Unit,
     onQuoteClick: () -> Unit,
-    onReactionClick: (String) -> Unit,
+    /** Null: reactions are only shown, "+N" too. */
+    onReactionClick: ((String) -> Unit)?,
     onMoreReactionsClick: () -> Unit,
     onSendAgainClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -692,19 +696,22 @@ private fun MissingQuote(modifier: Modifier) {
 
 /**
  * Reaction chips under a bubble: up to 5, else 4 and "+N" ([Reactions.more], opens who reacted). Each chip
- * is a button labelled as the design says ("Sam reacted thumbs up. Double tap to add the same").
+ * is a button labelled as the design says ("Sam reacted thumbs up. Double tap to add the same"), and only text where [onReactionClick] is null.
  */
 @Composable
 internal fun MessageReactions(
     reactions: Reactions,
     peerName: String,
-    onReactionClick: (String) -> Unit,
+    onReactionClick: ((String) -> Unit)?,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = reactions.chips.map { chip ->
         val name = emojiName(chip.emoji)
         val description = when {
+            onReactionClick == null && chip.mine && chip.count > 1 -> stringResource(Res.string.chat_reaction_both_shown, peerName, name)
+            onReactionClick == null && chip.mine -> stringResource(Res.string.chat_reaction_mine_shown, name)
+            onReactionClick == null -> stringResource(Res.string.chat_reaction_peer_shown, peerName, name)
             chip.mine && chip.count > 1 -> stringResource(Res.string.chat_reaction_both, peerName, name)
             chip.mine && chip.pending -> stringResource(Res.string.chat_reaction_mine_pending, name)
             chip.mine -> stringResource(Res.string.chat_reaction_mine, name)
@@ -726,10 +733,10 @@ internal fun MessageReactions(
     ) {
         ReactionChipRow(
             items = items,
-            onChipClick = { onReactionClick(it.emoji) },
+            onChipClick = onReactionClick?.let { click -> { click(it.emoji) } },
             onOverflowClick = onMoreClick,
             maxChips = Int.MAX_VALUE,
         )
-        if (reactions.more > 0) ReactionOverflowChip(reactions.more, onClick = onMoreClick)
+        if (reactions.more > 0) ReactionOverflowChip(reactions.more, onClick = onMoreClick.takeIf { onReactionClick != null })
     }
 }

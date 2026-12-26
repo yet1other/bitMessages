@@ -40,11 +40,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -74,6 +74,7 @@ import com.yet1other.bit.feature.chat.menu.message.PreviewMessageMenuComponent
 import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.AppMotion
 import com.yet1other.bit.ui.common.FloatingBarDefaults
+import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.screens.chat.component.BubbleDefaults
 import com.yet1other.bit.ui.screens.chat.component.emojiName
@@ -183,6 +184,7 @@ internal fun MessageMenu(
                 AnimatedVisibility(visibleState = visible, enter = menuEnter(motion, mine, fromBelow = false)) {
                     ActionList(
                         actions = model.actions,
+                        author = model.author?.let { peerNameText(it) },
                         onAction = { action ->
                             if (action == MessageAction.Copy) {
                                 model.bubble.body.words?.let { clipboard.setText(AnnotatedString(it)) }
@@ -374,9 +376,9 @@ private fun ReactionPicker(
     }
 }
 
-/** Reply, Copy, Select text, Forward, Info, Delete on this phone (error colour), Select: 48 dp rows, icon and body-large. */
+/** Reply, Copy, Select text, Forward, Info, Delete on this phone (error colour), Select, "Block Alex" ([author]): 48 dp rows, icon and body-large. */
 @Composable
-private fun ActionList(actions: List<MessageAction>, onAction: (MessageAction) -> Unit) {
+private fun ActionList(actions: List<MessageAction>, author: String?, onAction: (MessageAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(AppTokens.Corner.large),
@@ -411,7 +413,7 @@ private fun ActionList(actions: List<MessageAction>, onAction: (MessageAction) -
                     val tint = if (danger) colors.error else colors.onSurfaceVariant
                     Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(AppTokens.Size.icon))
                     Text(
-                        stringResource(text),
+                        if (action == MessageAction.Block) stringResource(text, author.orEmpty()) else stringResource(text),
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (danger) colors.error else colors.onSurface,
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -434,6 +436,7 @@ private fun MessageAction.visual(): Pair<DrawableResource, StringResource> = whe
     MessageAction.Info -> Res.drawable.ic_info to Res.string.chat_action_info
     MessageAction.Delete -> Res.drawable.ic_delete to Res.string.chat_delete_on_phone
     MessageAction.Select -> Res.drawable.ic_check_circle to Res.string.chat_action_select
+    MessageAction.Block -> Res.drawable.ic_block to Res.string.profile_block
 }
 
 @Composable

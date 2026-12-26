@@ -58,7 +58,7 @@ import kotlin.time.Instant
  */
 internal fun ChatStore.State.toModel(zone: TimeZone, now: Instant): Model {
     val name = header?.peer?.name ?: PeerName(nickname = null, code = (header?.kind as? ChatKind.Private)?.peerCode.orEmpty())
-    val nearby = header?.nearby == true
+    val nearby = header?.nearby == true && !blocked
     // The search match while searching, else the original of the last tapped quote.
     val voices = VoiceView(playback, played)
     val lines = itemsOf(this, search?.current ?: original, header?.peer?.name, voices, zone, now)
@@ -83,6 +83,7 @@ internal fun ChatStore.State.toModel(zone: TimeZone, now: Instant): Model {
         hasMenu = can?.hasMenu != false,
         canSelect = can?.canSelect == true,
         canReply = can?.canReply == true,
+        canReact = can?.canReact == true,
         items = if (lines.isEmpty()) lines else listOfNotNull(firstLineOf(header?.kind).takeIf { !hasOlder }) + lines,
         place = place?.let { ChatComponent.ListPlace(it.move, item = it.at?.let(::itemOf), below = it.offset) },
         hasNewer = hasNewer,
@@ -100,10 +101,10 @@ internal fun ChatStore.State.toModel(zone: TimeZone, now: Instant): Model {
                 can?.canAttach == false -> Voice.None
                 else -> Voice.NotAvailable
             },
-            blocked = false,
+            blocked = blocked,
             nobodyNear = nobodyNear,
         ),
-        selection = header?.kind?.let { selectionOf(selected, editable(selection), canForward = selected.all(::forwardable), it, now) },
+        selection = header?.kind?.let { selectionOf(selected, editable(selection).takeIf { can?.canEdit == true }, canForward = selected.all(::forwardable), it, now) },
         search = search?.let(::searchOf),
     )
 }
@@ -155,8 +156,8 @@ internal fun ChatMessage.quotedBody(): Body = when {
 
 internal fun fileBody(name: String, size: Long?, caption: String) = Body.File(name, size, photo = false, transport = null, transfer = null, caption)
 
-/** A file of the list: how far it is and what a tap does. */
-internal fun fileBody(message: ChatMessage, file: MessageFile): Body.File {
+/** A file of the list: how far it is and what a tap does. [blocked]: nothing is asked of its peer. */
+internal fun fileBody(message: ChatMessage, file: MessageFile, blocked: Boolean): Body.File {
     // Only a file on its way to this phone lacks room here; at the peer it is one more reason to wait for that phone.
     // And an offer that is not there yet waits for that phone, not for its user.
     val offerThere = message.status == DeliveryStatus.Delivered || message.status == DeliveryStatus.Read
@@ -167,7 +168,7 @@ internal fun fileBody(message: ChatMessage, file: MessageFile): Body.File {
         state = state,
         tap = when {
             state == FileState.Complete -> FileTap.Open.takeIf { FileName.canBeOpened(file.name) }
-            message.mine -> null
+            message.mine || blocked -> null
             state == FileState.Offered || file.canAskAgain -> FileTap.Download
             else -> null
         },
@@ -177,7 +178,7 @@ internal fun fileBody(message: ChatMessage, file: MessageFile): Body.File {
             totalBytes = file.size,
             transport = null,
             waiting = state != FileState.Transferring,
-            cancellable = true,
+            cancellable = !blocked,
         ),
     )
 }
@@ -304,7 +305,7 @@ private fun itemsOf(
             mine = message.mine,
             body = if (message.needsUpdate) Body.NeedsUpdate else if (message.photo != null) state.photosBody(album) else message.voice?.let {
                 voiceBody(it, message.mine, played = message.key in voices.played, playback = voices.playback?.takeIf { p -> p.key == message.key })
-            } ?: message.file?.let { fileBody(message, it) } ?: Body.Text(message.text, bigEmoji = if (quote == null && message.forwardedFrom == null) EmojiText.bigEmoji(message.text) else emptyList()),
+            } ?: message.file?.let { fileBody(message, it, state.blocked) } ?: Body.Text(message.text, bigEmoji = if (quote == null && message.forwardedFrom == null) EmojiText.bigEmoji(message.text) else emptyList()),
             time = clockOf(at),
             status = if (message.mine) status?.toStatus() else null,
             // Under the last of a run of queued messages (Chat.dc.html "out-of-range", "no-peers").
@@ -315,7 +316,7 @@ private fun itemsOf(
                 failed.isNotEmpty() -> if (canRetry) Note.Failed else Note.TooOldToSendAgain
                 else -> Note.Queued(failsInHours = null).takeIf { message.mine && status == DeliveryStatus.Queued && next?.isQueued() != true }
             },
-            sendAgain = message.notSent || canRetry,
+            sendAgain = message.notSent || canRetry && !state.blocked,
             canReply = !message.notSent,
             quote = quote,
             reactions = album.map { it.reactions }.let { all -> reactionsOf(all.flatMap { it.peer }, all.flatMap { it.mine }, all.flatMapTo(HashSet()) { it.pending }) },

@@ -11,28 +11,25 @@ import com.arkivanov.essenty.lifecycle.ApplicationLifecycle
 import com.yet1other.bit.background.IosBackgroundTime
 import com.yet1other.bit.background.deliverInBackground
 import com.yet1other.bit.files.followOpenFiles
+import com.yet1other.bit.notifications.MessageActions
 import com.yet1other.bit.notifications.NativeMessageNotifications
+import com.yet1other.bit.notifications.answer
 import com.yet1other.bit.notifications.inFront
 import com.yet1other.bit.notifications.notifyAboutMessages
 import com.yet1other.bit.permissions.nativeBluetoothAccess
 import com.yet1other.bit.permissions.nativeNotificationAccess
-import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.chat_body_needs_update
-import com.yet1other.bit.resources.home_preview_voice
+import com.yet1other.bit.ui.common.AppNotificationTexts
 import com.yet1other.bit.ui.common.SystemScreen
-import com.yet1other.bit.ui.common.fileMessage
-import com.yet1other.bit.ui.common.photoMessage
-import com.yet1other.bit.resources.notification_new_message
+import com.yet1other.bit.ui.common.uiApplication
 import com.yet1other.bit.transport.ble.appleBleRadio
 import com.yet1other.bit.ui.screens.root.launch.LaunchContent
 import kotlinx.coroutines.flow.flowOf
-import org.jetbrains.compose.resources.getString
 import platform.Foundation.NSCoder
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
-import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationProtectedDataDidBecomeAvailable
 import platform.UIKit.UIViewController
+import platform.UserNotifications.UNNotificationResponse
 
 /**
  * The iOS entry point, owned by the Swift `AppDelegate` (`IosApp()`). Only the UIKit parts live here
@@ -46,9 +43,12 @@ class IosApp {
 
     private val messageNotifications = NativeMessageNotifications()
 
+    /** Of the newest graph; null while there is none. */
+    private var messageActions: MessageActions? = null
+
     /** No [AppRoot] before the first unlock after a restart: iOS keeps the keys and the database closed until then. */
     private val gate = nativeUnlockGate(
-        protectedDataAvailable = { UIApplication.sharedApplication.protectedDataAvailable },
+        protectedDataAvailable = { uiApplication()?.protectedDataAvailable == true },
         create = ::makeRoot,
     )
 
@@ -60,17 +60,12 @@ class IosApp {
         notifications = { nativeNotificationAccess(lifecycle) },
         graphStarted = { graph ->
             // Never locked here: the system hides the text itself ("Show Previews").
-            graph.notifyAboutMessages(
+            messageActions = graph.notifyAboutMessages(
                 messageNotifications,
                 inFront = inFront,
                 locked = flowOf(false),
-                voiceMessage = { length -> getString(Res.string.home_preview_voice, length) },
-                needsUpdate = { getString(Res.string.chat_body_needs_update) },
-                photoMessage = ::photoMessage,
-                fileMessage = ::fileMessage,
-            ) {
-                getString(Res.string.notification_new_message)
-            }
+                texts = AppNotificationTexts,
+            )
             graph.followOpenFiles(inFront)
             graph.deliverInBackground(lifecycle, IosBackgroundTime())
         },
@@ -96,6 +91,15 @@ class IosApp {
 
     /** A tap on a notification: the link of its `userInfo` opens the chat (ADR-057). */
     fun openLink(url: String) = gate.whenOpen { it.openLink(url) }
+
+    /**
+     * An action of a notification (ADR-058). [done] answers the system, once: after everything is stored, or when the time in the
+     * background is over. The action itself waits for the unlock like everything else.
+     */
+    fun answerNotification(response: UNNotificationResponse, done: () -> Unit) {
+        val finish = IosBackgroundTime().cover(done)
+        gate.whenOpen { messageActions?.answer(response, finish) ?: finish() }
+    }
 
     /** The Home Screen quick action "Emergency wipe" (cold launch or while running): C11, in front of whatever the system shows over the app. */
     fun openWipe() {

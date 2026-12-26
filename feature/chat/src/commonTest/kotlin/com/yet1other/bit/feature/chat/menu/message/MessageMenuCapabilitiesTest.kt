@@ -4,6 +4,7 @@ import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.yet1other.bit.domain.chat.ChatCapabilities
 import com.yet1other.bit.domain.chat.ChatKind
+import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.QuickReaction
 import com.yet1other.bit.feature.chat.menu.message.MessageMenuComponent.MessageAction
@@ -17,7 +18,7 @@ class MessageMenuCapabilitiesTest {
     private val everything = ChatKind.Private("3F2A").capabilities
     private val outputs = mutableListOf<MessageMenuComponent.Output>()
 
-    private fun menu(can: ChatCapabilities, notSent: Boolean = false, canEdit: Boolean = true, hasFile: Boolean = true) = DefaultMessageMenuComponent(
+    private fun menu(can: ChatCapabilities, notSent: Boolean = false, canEdit: Boolean = true, hasFile: Boolean = true, author: PeerName? = null) = DefaultMessageMenuComponent(
         DefaultComponentContext(LifecycleRegistry()),
         MessageMenuComponent.Bubble(ChatComponent.Body.Text("hi"), "14:03", mine = true),
         mine = emptySet(),
@@ -26,13 +27,15 @@ class MessageMenuCapabilitiesTest {
         canRetry = false,
         canEdit = canEdit,
         hasFile = hasFile,
+        author = author,
         onOutput = outputs::add,
     )
 
     @Test
     fun eachCapabilityTakesAwayItsOwnPartOnly() {
         assertTrue(menu(everything).model.value.moreReactions)
-        val all = MessageAction.entries - MessageAction.SendAgain
+        val all = MessageAction.entries - MessageAction.SendAgain - MessageAction.Block
+        assertEquals(all + MessageAction.Block, menu(everything, author = PeerName("Sam", "7C41")).model.value.actions.sorted())
         assertEquals(all, menu(everything).model.value.actions.sorted())
 
         val noReply = menu(everything.copy(canReply = false)).model.value

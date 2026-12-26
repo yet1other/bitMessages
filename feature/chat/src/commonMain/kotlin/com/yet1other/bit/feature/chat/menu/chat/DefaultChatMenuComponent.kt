@@ -8,11 +8,12 @@ import com.yet1other.bit.feature.chat.menu.chat.ChatMenuComponent.ChatMenuItem
 import com.yet1other.bit.feature.chat.menu.chat.ChatMenuComponent.Output
 import dev.zacsweers.metro.Inject
 
-/** What works today: View profile, Search, Mute or Unmute and Clear history, where the chat has them. */
+/** What works today: View profile, Search, Mute or Unmute, Clear history and Block or Unblock, where the chat has them. */
 internal class DefaultChatMenuComponent(
     componentContext: ComponentContext,
     can: ChatCapabilities,
     muted: Boolean,
+    peer: ChatMenuComponent.Peer?,
     private val onOutput: (Output) -> Unit,
 ) : ChatMenuComponent, ComponentContext by componentContext {
 
@@ -23,7 +24,9 @@ internal class DefaultChatMenuComponent(
                 ChatMenuItem.Search.takeIf { can.canSearch },
                 (if (muted) ChatMenuItem.Unmute else ChatMenuItem.Mute).takeIf { can.canMute },
                 ChatMenuItem.ClearHistory.takeIf { can.canDelete && can.canDeleteMessages },
+                peer?.let { if (it.blocked) ChatMenuItem.Unblock else ChatMenuItem.Block },
             ),
+            peer = peer?.name,
         ),
     )
 
@@ -40,6 +43,7 @@ internal class DefaultChatMenuComponentFactory : ChatMenuComponent.Factory {
         componentContext: ComponentContext,
         can: ChatCapabilities,
         muted: Boolean,
+        peer: ChatMenuComponent.Peer?,
         onOutput: (Output) -> Unit,
-    ): ChatMenuComponent = DefaultChatMenuComponent(componentContext, can, muted, onOutput)
+    ): ChatMenuComponent = DefaultChatMenuComponent(componentContext, can, muted, peer, onOutput)
 }

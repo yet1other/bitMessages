@@ -15,6 +15,7 @@ import com.yet1other.bit.feature.tab.chats.ChatsComponent.Time
 import com.yet1other.bit.feature.tab.chats.sheet.network.NetworkSheetComponent
 import com.yet1other.bit.feature.tab.chats.store.ChatsStore
 import com.yet1other.bit.feature.tab.chats.store.listedFor
+import com.yet1other.bit.feature.tab.chats.store.nearbyIds
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
@@ -76,7 +77,7 @@ internal fun ChatsStore.State.toNetworkSheetModel(): NetworkSheetComponent.Model
 
 /** Peers in the area: a private chat exists for every proven peer, and M2 reaches only direct (1 hop) peers. */
 private fun ChatsStore.State.inArea(): Int? =
-    if (permission == BluetoothPermission.Granted) chats.count { it.nearby } else null
+    if (permission == BluetoothPermission.Granted) chats.nearbyIds().size else null
 
 /**
  * The adapter switch is not in the domain yet, so [Bluetooth.Off] never comes from here. Before the user answers the
@@ -129,7 +130,7 @@ internal fun ChatSummary.toRow(zone: TimeZone, now: Instant, typing: Boolean, dr
     initials = peerName.initial,
     colorIndex = peerColorIndex(peerCode),
     kind = ChatKind.Private(peerCode),
-    reach = if (nearby) ChatsComponent.Reach.Nearby else ChatsComponent.Reach.OutOfRange,
+    reach = if (nearby && !blocked) ChatsComponent.Reach.Nearby else ChatsComponent.Reach.OutOfRange,
     pinned = pinned,
     muted = muted,
     unread = unread,
@@ -148,14 +149,17 @@ internal fun ChatSummary.toRow(zone: TimeZone, now: Instant, typing: Boolean, dr
     time = (lastMessage?.at ?: lastActivity).toTime(zone, now),
     peer = peerName,
     avatar = peer?.avatar,
-    typing = typing,
-    draft = draft?.takeIf { unread == 0 }?.line(),
+    typing = typing && !blocked,
+    draft = draft?.takeIf { unread == 0 && !blocked }?.line(),
+    blocked = blocked,
 )
 
 /** The row has one line for it. Null for a draft that is a reply without a text yet. */
 private fun ChatDraft.line(): String? = text.trim().replace(LineBreaks, " ").ifEmpty { null }
 
 private val LineBreaks = Regex("\\s*\\n\\s*")
+
+private val ChatSummary.blocked: Boolean get() = peer?.blocked == true
 
 private val ChatSummary.peerName: PeerName get() = peer?.name ?: PeerName(nickname = null, code = peerCode)
 

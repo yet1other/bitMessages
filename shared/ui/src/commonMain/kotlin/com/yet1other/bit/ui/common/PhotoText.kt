@@ -5,7 +5,6 @@ import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.chat_kind_photo
 import com.yet1other.bit.resources.home_preview_photo
 import com.yet1other.bit.resources.home_preview_photo_label
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /** A photo in one line: "Photo", or "Photo · Water point" with a [caption]. */
@@ -17,7 +16,3 @@ internal fun photoText(caption: String): String =
 @Composable
 internal fun photoSpoken(caption: String): String =
     if (caption.isEmpty()) stringResource(Res.string.chat_kind_photo) else stringResource(Res.string.home_preview_photo_label, caption)
-
-/** As [photoText], for a notification. */
-suspend fun photoMessage(caption: String): String =
-    if (caption.isEmpty()) getString(Res.string.chat_kind_photo) else getString(Res.string.home_preview_photo, caption)

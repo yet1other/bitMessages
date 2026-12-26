@@ -2,6 +2,7 @@ package com.yet1other.bit.feature.chat.menu.message
 
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
+import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.QuickReaction
 import com.yet1other.bit.feature.chat.menu.message.MessageMenuComponent.MessageAction
@@ -21,7 +22,8 @@ class PreviewMessageMenuComponent(
     ),
     mine: Set<QuickReaction> = emptySet(),
     reactions: Boolean = true,
-    actions: List<MessageAction> = MessageAction.entries - setOf(MessageAction.SendAgain, MessageAction.Share, MessageAction.Save),
+    actions: List<MessageAction> = MessageAction.entries - setOf(MessageAction.SendAgain, MessageAction.Share, MessageAction.Save, MessageAction.Block),
+    author: PeerName? = null,
     private val onOutput: (Output) -> Unit = {},
 ) : MessageMenuComponent {
 
@@ -31,6 +33,7 @@ class PreviewMessageMenuComponent(
             reactions = if (reactions) QuickReaction.entries.map { QuickChoice(it, it in mine) } else emptyList(),
             moreReactions = reactions,
             actions = actions,
+            author = author,
         ),
     )
     override val model: Value<MessageMenuComponent.Model> = current

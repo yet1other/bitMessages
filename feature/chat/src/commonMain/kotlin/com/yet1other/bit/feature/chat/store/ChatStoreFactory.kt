@@ -7,6 +7,7 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.yet1other.bit.common.Log
 import com.yet1other.bit.domain.chat.ChatEntry
+import com.yet1other.bit.domain.chat.ChatHeader
 import com.yet1other.bit.domain.chat.ChatHistoryRepository
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.chat.ChatMessage
@@ -22,6 +23,7 @@ import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.chat.SetReactionsResult
 import com.yet1other.bit.domain.outbox.OutboxRepository
 import com.yet1other.bit.domain.outbox.SendAgainResult
+import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.storage.storing
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ internal class ChatStoreFactory(
     private val opener: ChatOpener,
     private val outbox: OutboxRepository,
     private val places: ChatPlaces,
+    private val blocks: BlockRepository,
 ) {
     fun create(chat: ChatId): ChatStore =
         object : ChatStore, Store<ChatStore.Intent, ChatStore.State, ChatStore.Label> by storeFactory.create(
@@ -122,7 +125,8 @@ internal class ChatStoreFactory(
                 ChatStore.Action.Observe -> {
                     sender.sending(chat)?.let(::follow)
                     scope.launch { restoreDraft() }
-                    scope.launch { chats.chat(chat).collect { dispatch(ChatStore.Msg.HeaderLoaded(it)) } }
+                    scope.launch { drafts.added(chat).collect { dispatch(ChatStore.Msg.TextChanged(it.text)) } }
+                    scope.launch { chats.chat(chat).collect(::onHeader) }
                     scope.launch { for (typing in typingChanges) silently("typing") { chats.setTyping(chat, typing) } }
                     scope.launch {
                         for (upTo in readMarks) silently("read mark") {
@@ -136,6 +140,15 @@ internal class ChatStoreFactory(
                     }
                 }
             }
+        }
+
+        /** When the peer is blocked, what goes to them stops. The draft and its reply stay for after an unblock. */
+        private fun onHeader(header: ChatHeader?) {
+            val before = state().blocked
+            dispatch(ChatStore.Msg.HeaderLoaded(header))
+            if (before || !state().blocked) return
+            typingChanges.trySend(false)
+            if (state().editing != null) dispatch(ChatStore.Msg.EditChanged(null))
         }
 
         /** Unread messages come first. Without them the chat goes to where it was left, and shows nothing before it is there. */
@@ -254,8 +267,8 @@ internal class ChatStoreFactory(
                     if (visible) markSeen() else leave()
                 }
                 is ChatStore.Intent.SendVoice -> sendVoice(intent.draft)
-                is ChatStore.Intent.AcceptFile -> scope.launch { saving { chats.acceptFile(chat, intent.key) } }
-                is ChatStore.Intent.CancelFile -> scope.launch { saving { chats.cancelFile(chat, intent.key) } }
+                is ChatStore.Intent.AcceptFile -> if (!state().blocked) scope.launch { saving { chats.acceptFile(chat, intent.key) } }
+                is ChatStore.Intent.CancelFile -> if (!state().blocked) scope.launch { saving { chats.cancelFile(chat, intent.key) } }
                 is ChatStore.Intent.AttachmentSent -> {
                     if (state().replyTo == intent.replyTo) changeReply(null)
                     scope.launch { goToEnd() }
@@ -263,6 +276,7 @@ internal class ChatStoreFactory(
                 is ChatStore.Intent.ToggleVoice ->
                     if (state().messages.any { it.key == intent.key && it.voice != null }) voicePlayer.toggle(intent.key)
                 ChatStore.Intent.StopVoice -> voicePlayer.stop()
+                is ChatStore.Intent.Unblock -> scope.launch { if (!blocks.unblock(intent.peer)) publish(ChatStore.Label.NotSaved) }
             }
         }
 
@@ -423,6 +437,8 @@ internal class ChatStoreFactory(
 
         private fun delete(keys: List<MessageKey>, forEveryone: Boolean) {
             if (keys.isEmpty()) return
+            // Blocked while the dialog was open.
+            if (forEveryone && state().blocked) return publish(ChatStore.Label.DeleteRefused)
             dispatch(ChatStore.Msg.SelectionCleared)
             if (state().replyTo in keys) changeReply(null)
             if (state().editing?.key in keys) dispatch(ChatStore.Msg.EditChanged(null))
@@ -641,6 +657,7 @@ internal class ChatStoreFactory(
         private val sendingAgain = mutableSetOf<MessageKey>()
 
         private fun sendAgain(key: MessageKey) {
+            if (state().blocked) return
             val message = state().messages.firstOrNull { it.key == key } ?: return
             when {
                 message.notSent -> sendAgainNow(key)

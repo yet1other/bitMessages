@@ -169,6 +169,8 @@ interface ChatsComponent : BackHandlerOwner {
          * come first. The UI leaves it out of the chat that is open in the other pane.
          */
         val draft: String? = null,
+        /** You blocked the peer: "Blocked" takes the place of [preview], and [reach] is [Reach.OutOfRange]. */
+        val blocked: Boolean = false,
     )
 
     /** Read in the row's label; the avatar has the radar badge for [Nearby] and [ViaHops]. */

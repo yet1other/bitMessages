@@ -1,6 +1,5 @@
 package com.yet1other.bit.ui.common
 
-import platform.UIKit.UIApplication
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindowScene
 import platform.darwin.NSObject
@@ -36,7 +35,7 @@ internal object SystemScreen {
     }
 }
 
-/** Not Compose's LocalUIViewController: a chat in a test has none. */
-internal fun appScreen(): UIViewController? = UIApplication.sharedApplication.connectedScenes
-    .filterIsInstance<UIWindowScene>()
-    .firstNotNullOfOrNull { it.keyWindow?.rootViewController }
+/** Null in a process without an application. Not Compose's LocalUIViewController: a chat in a test has none. */
+internal fun appScreen(): UIViewController? = uiApplication()?.connectedScenes
+    ?.filterIsInstance<UIWindowScene>()
+    ?.firstNotNullOfOrNull { it.keyWindow?.rootViewController }

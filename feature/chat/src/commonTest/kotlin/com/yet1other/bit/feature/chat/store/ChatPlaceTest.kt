@@ -3,7 +3,6 @@ package com.yet1other.bit.feature.chat.store
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
-import com.yet1other.bit.feature.chat.testChatDrafts
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.domain.chat.ChatHeader
 import com.yet1other.bit.domain.chat.ChatId
@@ -28,10 +27,12 @@ import com.yet1other.bit.domain.outbox.SendAgainResult
 import com.yet1other.bit.domain.storage.NotStoredException
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.ChatComponent.Item
+import com.yet1other.bit.feature.chat.TestBlocks
 import com.yet1other.bit.feature.chat.TestDrafts
 import com.yet1other.bit.feature.chat.TestHistory
-import com.yet1other.bit.feature.chat.testChatPlaces
 import com.yet1other.bit.feature.chat.mapper.toModel
+import com.yet1other.bit.feature.chat.testChatDrafts
+import com.yet1other.bit.feature.chat.testChatPlaces
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -122,7 +123,7 @@ class ChatPlaceTest {
         val drafts = testChatDrafts(stored)
         val store = ChatStoreFactory(
             DefaultStoreFactory(), repository, history, drafts, ChatSender(repository, drafts, AppDispatchers()),
-            testChatVoices(repository, TestAudioPlayer()), ChatClearer(history, AppDispatchers()), ChatEditor(repository, AppDispatchers()), ChatOpener(repository, AppDispatchers()), outbox, places,
+            testChatVoices(repository, TestAudioPlayer()), ChatClearer(history, AppDispatchers()), ChatEditor(repository, AppDispatchers()), ChatOpener(repository, AppDispatchers()), outbox, places, TestBlocks(),
         ).create(ChatId(1))
         opened = store
         store.labels.onEach { labels += it }.launchIn(TestScope(UnconfinedTestDispatcher()))

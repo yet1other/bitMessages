@@ -23,6 +23,7 @@ database: identity keys, group epoch keys, sender chain keys, file keys and the 
 | `file_message` | message_id | name, size, sha256, file_key, chunk_size, the offer (number, event id, expires_at), state (OFFERED, WANTED, COMPLETE, CANCELLED, EXPIRED, BROKEN), next_chunk, versions of our events and the peer's, stored_name and stored_key of the file on disk. Schema 17; goes with its message | ADR-049 |
 | `saved_file` | message_id | name, size, stored_name, stored_key of a file in Saved messages. Schema 17 | ADR-049 |
 | `file_left` | stored_name | files on disk that no row needs any more, written by triggers; deleted from the disk, then from here. Schema 17 | ADR-049 |
+| `blocked_peer` | peer_id (8 B) | fingerprint (the 16 bytes that are shown), nickname (when they were blocked), since. A table of its own, because an author of the Live area may have no `peer` row. Schema 18 | [ADR-060](adr/060-block.md) |
 | `saved_photo` | message_id | the same, and data: the JPEG whole (≤ 128 KiB), in Saved messages. Schema 16 | ADR-049 |
 | `outbox` | outbox_id | message_id, recipient (peer or group), kind, state (PENDING, IN_FLIGHT, DONE, EXPIRED, CANCELLED; WAITING: an edit until its message is Delivered, schema 15), attempts, next_attempt_at, expires_at, last_packet_id, last_error, payload (REACTIONS and DELETE entries; message_id is then the event id) | M1 (basic), M4 |
 | `outbox_member` | (outbox_id, peer_id) | state (WAITING, DELIVERED, FAILED), delivered_at | M6 |

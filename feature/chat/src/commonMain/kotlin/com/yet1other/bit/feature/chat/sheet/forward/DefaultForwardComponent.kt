@@ -68,7 +68,12 @@ internal class DefaultForwardComponent(
 
     init {
         val scope = coroutineScope()
-        scope.launch { chats.chats().collect { list -> update { copy(chats = list) } } }
+        scope.launch {
+            chats.chats().collect { list ->
+                val blocked = list.filter { it.peer?.blocked == true }.map { it.id }
+                update { copy(chats = list, checked = checked - blocked.toSet()) }
+            }
+        }
         scope.launch {
             // The first look makes the chat; without room for it Saved messages is not among the targets.
             storing(onNotStored = { Log.w(TAG, "no Saved messages to forward to: not stored") }) {
@@ -130,7 +135,8 @@ internal class DefaultForwardComponent(
             Target(it.id, TargetKind.Saved, name = "", initials = "", colorIndex = null, TargetReach.OnThisPhone,
                 available = true, checked = it.id in checked)
         }
-        val people = chats
+        // Nothing goes to somebody who is blocked.
+        val people = chats.filter { it.peer?.blocked != true }
             .map { it to (it.peer?.name ?: PeerName(nickname = null, code = it.peerCode)) }
             .filter { (_, name) -> name.matches(needle) }
             .map { (it, name) ->

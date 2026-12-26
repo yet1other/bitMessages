@@ -302,11 +302,12 @@ internal fun ChatSummaries.toDomain(nearby: Set<PeerId>, showRead: Boolean = tru
         id = ChatId(chat_id),
         peerCode = peer?.shortCode().orEmpty(),
         nearby = peer != null && peer in nearby,
-        lastMessage = last_body?.let { body ->
+        lastMessage = last_id?.let { id ->
             val mine = last_mine == true
             val playable = playableVoice(last_media_mime, last_media_codec)
             LastMessage(
-                text = body,
+                key = MessageKey(id.toHex()),
+                text = last_body.orEmpty(),
                 mine = mine,
                 status = if (mine) last_status?.toDeliveryStatus(showRead) else null,
                 at = Instant.fromEpochMilliseconds(last_at ?: last_activity),

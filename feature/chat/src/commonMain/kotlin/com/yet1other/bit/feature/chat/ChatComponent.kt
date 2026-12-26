@@ -11,6 +11,7 @@ import com.yet1other.bit.domain.chat.MessageKey
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.chat.dialog.clear.ClearHistoryComponent
 import com.yet1other.bit.feature.chat.dialog.delete.DeleteMessagesComponent
 import com.yet1other.bit.feature.chat.files.FilePlace
@@ -53,7 +54,7 @@ internal const val NEW_MESSAGES_ID: String = "new"
  *   per-step times in message info, Delete on this phone ([Dialog.DeleteMessages]).
  * - In the code although not in the milestones: Mute in the chat menu, and Clear history on this phone
  *   ([Dialog.ClearHistory]), which deletes the chat's messages here as Delete on this phone does.
- * - M5: verified, favorite, blocked (Unblock in place of the composer), Block in the chat menu.
+ * - M5: verified, favorite.
  * - M7: files, albums and transfers, the attachment sheet ([Sheet.Attach]), avatar photos (ADR-016).
  * - M10: fast transfer ([Transport.FastTransfer], "Needs fast transfer").
  * - Not in the milestones (design only): Forward of photos, files and to groups ([Sheet.Forward] sends texts to private
@@ -259,6 +260,9 @@ interface ChatComponent : BackHandlerOwner {
     /** Unblock in place of the composer ([Composer.blocked]). */
     fun onUnblockClicked()
 
+    /** Undo of [Notice.Blocked]. */
+    fun onUndoBlockClicked(peer: PeerId)
+
     fun onSelectionCancelled()
 
     /**
@@ -281,7 +285,7 @@ interface ChatComponent : BackHandlerOwner {
 
     data class Model(
         /**
-         * What kind of chat this is; null until its header is loaded, and then nothing that depends on it is offered.
+         * What kind of chat this is; null until its header is loaded, and then nothing that depends on it is offered, no composer either.
          *
          * Saved messages (C16, ADR-052): notes and forwarded copies on this phone only. The header reads
          * "Saved messages · Only on this phone" with no reach, typing, transport or profile; messages have no
@@ -308,6 +312,8 @@ interface ChatComponent : BackHandlerOwner {
         val canSelect: Boolean = true,
         /** Swipe to reply exists (M4). */
         val canReply: Boolean,
+        /** A tap on a reaction adds or takes back yours, and "+N" opens who reacted. Off while the peer is blocked. */
+        val canReact: Boolean = true,
         /** A part of the chat in display order, oldest first. Empty: the empty state ("No messages yet"), once [loaded]. */
         val items: List<Item>,
         /** Where the list has to go now; null: it stays where it is, whatever changes in [items]. */
@@ -601,7 +607,7 @@ interface ChatComponent : BackHandlerOwner {
         /** "This photo goes when Sam is nearby." / "This file goes …" by the body (M7, ADR-023). */
         data object WaitsForNearby : Note
 
-        /** "Not delivered. The Outbox time limit ended." in the error colour (M4). */
+        /** "Not delivered." in the error colour: its time in the Outbox ended (M4), or a block cancelled it (ADR-060). */
         data object Failed : Note
 
         /** "Not delivered. Too old to send again." in the error colour: failed, and past the limit for Send again. */
@@ -655,7 +661,7 @@ interface ChatComponent : BackHandlerOwner {
         /** Attach photo or file (M7). */
         val canAttach: Boolean,
         val voice: Voice,
-        /** You blocked the peer: "You blocked Sam" and Unblock replace the composer (M5). */
+        /** You blocked the peer: "You blocked Sam" and Unblock replace the composer. */
         val blocked: Boolean,
         /** Nobody is in the Live area: said above the field, which stays on. */
         val nobodyNear: Boolean = false,
@@ -752,6 +758,9 @@ interface ChatComponent : BackHandlerOwner {
 
         /** Clear history on this phone, from the chat menu. */
         class ClearHistory(val component: ClearHistoryComponent) : Dialog
+
+        /** "Block Sam?", from the chat menu, or in the Live area from a message or the name above it. */
+        class Block(val component: BlockPeerComponent) : Dialog
     }
 
     sealed interface Notice {
@@ -830,6 +839,12 @@ interface ChatComponent : BackHandlerOwner {
 
         /** Nothing was forwarded or saved ([toSavedOnly]); [some]: only a part was. */
         data class ForwardFailed(val some: Boolean, val toSavedOnly: Boolean) : Notice
+
+        /**
+         * "Alex blocked" with Undo ([onUndoBlockClicked]), in the Live area: their messages are gone from it. A private chat says it in place
+         * of the composer.
+         */
+        data class Blocked(val peer: PeerId, val name: PeerName) : Notice
 
         /**
          * "Copied": Copy put the text on the clipboard. The UI shows it where the system shows no notice of its own

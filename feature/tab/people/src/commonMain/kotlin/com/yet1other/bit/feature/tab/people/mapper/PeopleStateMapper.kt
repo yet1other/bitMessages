@@ -14,7 +14,7 @@ import kotlin.time.Instant
 
 /**
  * "In this area now" by name, so a row keeps its place while links come and go; "Recently seen" is the rest, the newest
- * first. Somebody who just left still stands in the area, but as "Seen". Favorites and Verified come with M5.
+ * first. Somebody who just left still stands in the area, but as "Seen". Blocked people are never in the area. Favorites and Verified come with M5.
  */
 internal fun PeopleStore.State.toModel(zone: TimeZone, now: Instant): PeopleComponent.Model {
     val (here, away) = people.orEmpty().partition { it.chat in inArea }
@@ -52,7 +52,11 @@ private fun Person.toRow(zone: TimeZone, now: Instant) = PeopleComponent.Person(
     name = peer.name,
     initial = peer.name.initial,
     avatar = peer.avatar,
-    reach = if (nearby) Reach.Nearby else Reach.Seen(peer.lastSeen?.toTime(zone, now)),
+    reach = when {
+        peer.blocked -> Reach.Blocked
+        nearby -> Reach.Nearby
+        else -> Reach.Seen(peer.lastSeen?.toTime(zone, now))
+    },
     verified = peer.verified,
     favorite = peer.favorite,
 )

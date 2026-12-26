@@ -257,6 +257,19 @@ class SearchStoreTest {
     }
 
     @Test
+    fun aBlockedPeerIsFoundAndSaysSo() {
+        chats.value = chats.value.map { chat -> if (chat.id == ChatId(3)) chat.copy(nearby = true, peer = chat.peer!!.copy(blocked = true)) else chat }
+        search("sara")
+        val hit = model.results!!.chats.single()
+        assertTrue(hit.blocked)
+        assertFalse(hit.nearby)
+        assertTrue(store.state.toModel(SearchComponent.Origin.People).results!!.people.single().blocked)
+
+        search("sam")
+        assertFalse(model.results!!.chats.any { it.blocked })
+    }
+
+    @Test
     fun noResultsKeepsTheQueryTheyAreFor() {
         search("zebra")
 
@@ -432,7 +445,7 @@ class SearchStoreTest {
         id = ChatId(id),
         peerCode = name.takeLast(4),
         nearby = nearby,
-        lastMessage = text?.let { LastMessage(it, mine = false, status = null, at = at) },
+        lastMessage = text?.let { LastMessage(MessageKey("m"), it, mine = false, status = null, at = at) },
         lastActivity = at,
         peer = Peer(
             PeerId(name.takeLast(4).toLong(16) shl 48), name.dropLast(7).ifEmpty { null }, FOX,

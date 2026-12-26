@@ -17,12 +17,14 @@ import com.yet1other.bit.feature.profile.ProfileComponent.Page
 import com.yet1other.bit.feature.profile.ProfileComponent.ProfileAction
 import com.yet1other.bit.feature.profile.ProfileComponent.Reach
 import com.yet1other.bit.feature.profile.ProfileComponent.Trust
-import com.yet1other.bit.feature.profile.dialog.block.BlockPeerComponent
-import com.yet1other.bit.feature.profile.dialog.block.PreviewBlockPeerComponent
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.feature.profile.menu.more.PreviewProfileMenuComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * For Compose previews and UI tests: Sam K.'s profile from Profile.dc.html. [state] picks the profile frame,
@@ -66,6 +68,8 @@ class PreviewProfileComponent(
 
     private val current = MutableValue(modelOf())
     override val model: Value<ProfileComponent.Model> = current
+
+    override val notSaved: Flow<Unit> = emptyFlow()
 
     private val menus = MutableValue<ChildSlot<Any, Menu>>(ChildSlot())
     override val menuSlot: Value<ChildSlot<*, Menu>> = menus
@@ -123,7 +127,7 @@ class PreviewProfileComponent(
     }
 
     private fun openBlock() {
-        val dialog = PreviewBlockPeerComponent(nickname = "Sam", code = CODE) { output ->
+        val dialog = PreviewBlockPeerComponent(PeerName("Sam", CODE)) { output ->
             dialogs.value = ChildSlot()
             if (output == BlockPeerComponent.Output.Blocked) {
                 blocked = true

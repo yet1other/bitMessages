@@ -85,6 +85,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Reply and Mark as read of a message notification: only our own pending intents, by class name. -->
+        <receiver
+            android:name=".MessageActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

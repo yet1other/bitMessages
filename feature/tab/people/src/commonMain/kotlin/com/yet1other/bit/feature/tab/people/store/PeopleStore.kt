@@ -10,9 +10,9 @@ import kotlin.time.Duration.Companion.seconds
 internal interface PeopleStore : Store<Nothing, PeopleStore.State, Nothing> {
 
     data class State(
-        /** Without blocked people. Null until they are loaded: nobody is not the same as not known yet. */
+        /** Null until they are loaded: nobody is not the same as not known yet. */
         val people: List<Person>? = null,
-        /** The chats of the people nearby, and of those who left less than [LeaveDelay] ago. */
+        /** The chats of the people nearby, and of those who left less than [LeaveDelay] ago; without blocked people. */
         val inArea: Set<ChatId> = emptySet(),
     )
 

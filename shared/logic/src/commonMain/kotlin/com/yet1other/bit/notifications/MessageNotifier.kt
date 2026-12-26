@@ -6,6 +6,7 @@ import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.chat.ChatSummary
 import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.domain.wipe.WipeState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -16,30 +17,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Notifies about new messages for as long as [this] graph lives (ADR-058): until the process ends or an emergency wipe
  * starts. Main thread, once per graph. [inFront]: is the app in front of the user, on any screen of it; it outlives the
  * graph, because a wipe on iOS makes a new one in the same process. [locked]: is the phone locked; false on iOS, where
- * the system hides the text itself. [newMessage] reads the label "New message" in the language of the phone,
- * [voiceMessage] the text of a voice note ("Voice message, 0:12", as the chat list shows it) for its length ("0:12"),
- * [needsUpdate] the text of content this build cannot open ("Update bitMessages to open this", as the chat list and the
- * chat show it), [photoMessage] the text of a photo ("Photo", or "Photo · Water point") for its caption,
- * [fileMessage] that of a file ("trail-map.pdf", or "trail-map.pdf · Water point") for its name and caption.
+ * the system hides the text itself.
+ *
+ * Returns what the platform calls for "Reply" and "Mark as read" of its notifications.
  */
 fun AppGraph.notifyAboutMessages(
     presenter: MessageNotificationPresenter,
     inFront: StateFlow<Boolean>,
     locked: Flow<Boolean>,
-    voiceMessage: suspend (length: String) -> String,
-    needsUpdate: suspend () -> String,
-    photoMessage: suspend (caption: String) -> String,
-    fileMessage: suspend (name: String, caption: String) -> String,
-    newMessage: suspend () -> String,
-) {
-    MessageNotifier(
+    texts: NotificationTexts,
+): MessageActions {
+    val notifier = MessageNotifier(
         inputs = combine(
             chatRepository.chats(),
             notificationSettings.messages,
@@ -50,13 +48,11 @@ fun AppGraph.notifyAboutMessages(
         ),
         wipe = wipeService.state,
         presenter = presenter,
-        newMessage = newMessage,
-        voiceMessage = voiceMessage,
-        needsUpdate = needsUpdate,
-        photoMessage = photoMessage,
-        fileMessage = fileMessage,
+        texts = texts,
         scope = MainScope(),
-    ).start()
+    )
+    notifier.start()
+    return MessageActions(chatRepository, chatHistory, unsentTexts, wipeService.state, notifier, MainScope())
 }
 
 /**
@@ -95,13 +91,9 @@ internal class MessageNotifier(
     private val inputs: Flow<Inputs>,
     private val wipe: StateFlow<WipeState>,
     private val presenter: MessageNotificationPresenter,
-    private val newMessage: suspend () -> String,
-    private val voiceMessage: suspend (length: String) -> String,
-    private val needsUpdate: suspend () -> String,
-    private val photoMessage: suspend (caption: String) -> String,
-    private val fileMessage: suspend (name: String, caption: String) -> String,
+    private val texts: NotificationTexts,
     private val scope: CoroutineScope,
-) {
+) : AnsweredNotifications {
     data class Inputs(
         val chats: List<ChatSummary>,
         val messagesOn: Boolean,
@@ -116,24 +108,73 @@ internal class MessageNotifier(
     /** What this process drew last, as it would be redrawn (no alert). */
     private val drawn = HashMap<ChatId, MessageNotification>()
 
+    /** The last reply of the chat was not sent; true: its text is in the composer. Until the chat is read or a reply goes. */
+    private val notSent = HashMap<ChatId, Boolean>()
+
+    /**
+     * Drawn once more even if nothing changed: an action waits for it (Android), or took the notification away (iOS). Completed when
+     * the system has it, or when there is nothing to draw.
+     */
+    private val redraws = HashMap<ChatId, CompletableDeferred<Unit>>()
+
+    /** "Not sent" is new there: it answers what the user just did, so it is said aloud, once. */
+    private val aloud = HashSet<ChatId>()
+    private val looks = MutableStateFlow(0)
+
     fun start() {
         scope.launch {
             // Never again in this graph: after a failed wipe the keys may be gone and the data half there.
             wipe.first { it is WipeState.Erasing || it is WipeState.Failed }
+            presenter.stop()
             scope.cancel()
         }
         scope.launch {
             // The latest wins: when the app is opened while this reads the label, the message is not announced.
-            inputs.collectLatest { now ->
+            combine(inputs, looks) { now, _ -> now }.collectLatest { now ->
                 // Before anything suspends: the app may leave the front meanwhile, and these must not count as new then.
                 if (now.inFront) before = now.unread()
-                val label = newMessage()
-                val media = now.mediaTexts()
+                val words = Words(
+                    label = texts.newMessage(),
+                    actions = texts.actions(),
+                    media = now.mediaTexts(),
+                    notSent = texts.notSent(kept = false),
+                    notSentKept = texts.notSent(kept = true),
+                    textShows = presenter.showsText(),
+                )
                 val shown = presenter.shown()
-                if (wipe.value.mayNotify()) update(now, label, media, shown)
+                if (wipe.value.mayNotify()) update(now, words, shown)
             }
         }
     }
+
+    override fun sent(chat: ChatId) {
+        // The list changes with the message, and the notification with it.
+        notSent -= chat
+    }
+
+    override suspend fun notSent(chat: ChatId, kept: Boolean) {
+        notSent[chat] = kept
+        aloud += chat
+        drawAgain(chat)
+    }
+
+    override suspend fun drawAgain(chat: ChatId) {
+        // Nothing is drawn during a wipe.
+        if (!scope.isActive) return
+        val redraw = redraws.getOrPut(chat) { CompletableDeferred() }
+        looks.value++
+        withTimeoutOrNull(REDRAW_LIMIT) { redraw.await() }
+    }
+
+    /** Everything an update needs that is read before it. [textShows]: see [MessageNotificationPresenter.showsText]. */
+    private class Words(
+        val label: String,
+        val actions: ActionLabels,
+        val media: Map<ChatId, String>,
+        val notSent: String,
+        val notSentKept: String,
+        val textShows: Boolean,
+    )
 
     /**
      * The text of each chat whose newest message is not only its text: a voice note, a photo, a file, or content this build cannot
@@ -146,46 +187,57 @@ internal class MessageNotifier(
                 val voice = last.voice
                 val file = last.file
                 when {
-                    last.needsUpdate -> chat.id to needsUpdate()
-                    last.photo -> chat.id to photoMessage(last.text)
-                    file != null -> chat.id to fileMessage(file, last.text)
-                    voice != null -> chat.id to voiceMessage(voiceLength(voice))
+                    last.needsUpdate -> chat.id to texts.needsUpdate()
+                    last.photo -> chat.id to texts.photoMessage(last.text)
+                    file != null -> chat.id to texts.fileMessage(file, last.text)
+                    voice != null -> chat.id to texts.voiceMessage(voiceLength(voice))
                     else -> null
                 }
             }
             .toMap()
 
-    private fun update(now: Inputs, label: String, media: Map<ChatId, String>, shown: Set<ChatId>) {
+    private fun update(now: Inputs, words: Words, shown: Set<ChatId>) {
         val previous = before
         before = now.unread()
 
-        val wanted = now.chats.filter { now.messagesOn && it.unread > 0 && !it.muted }
+        val wanted = now.chats.filter { now.messagesOn && it.unread > 0 && !it.muted && it.peer?.blocked != true }
         ((shown + drawn.keys) - wanted.mapTo(HashSet()) { it.id }).forEach { chat ->
             drawn.remove(chat)
             presenter.clear(chat)
         }
+        notSent.keys.retainAll(wanted.mapTo(HashSet()) { it.id })
         for (chat in wanted) {
             val isNew = !now.inFront && previous != null && chat.unread > (previous[chat.id] ?: 0)
-            val notification = now.notification(chat, label, media[chat.id])
-            if (isNew || (chat.id in shown && notification != drawn[chat.id])) {
+            val notification = now.notification(chat, words)
+            val redraw = redraws.remove(chat.id)
+            if (isNew || redraw != null || (chat.id in shown && notification != drawn[chat.id])) {
                 drawn[chat.id] = notification
-                presenter.show(notification.copy(alert = isNew))
+                val alert = isNew || (!now.inFront && chat.id in aloud)
+                presenter.show(notification.copy(alert = alert)) { redraw?.complete(Unit) }
             }
         }
+        aloud.clear()
+        // Their chats have no notification.
+        redraws.values.forEach { it.complete(Unit) }
+        redraws.clear()
     }
 
     private fun Inputs.unread(): Map<ChatId, Int> = chats.associate { it.id to it.unread }
 
-    private fun Inputs.notification(chat: ChatSummary, label: String, media: String?): MessageNotification {
+    private fun Inputs.notification(chat: ChatSummary, words: Words): MessageNotification {
         // After your own answer the last message is yours, and what is still unread is not known here.
         val last = chat.lastMessage?.takeUnless { it.mine }
+        val text = last?.let { words.media[chat.id] ?: it.text }?.takeIf { !locked || textOnLockScreen }
         return MessageNotification(
             chat = chat.id,
             name = notificationName(chat.peer?.name ?: PeerName(nickname = null, code = chat.peerCode)),
-            text = last?.let { media ?: it.text }
-                ?.takeIf { !locked || textOnLockScreen },
-            label = label,
+            text = text,
+            label = words.label,
             textOnLockScreen = textOnLockScreen,
+            // Nobody answers or confirms what they cannot see (ADR-058).
+            answers = last?.takeIf { text != null && words.textShows && !it.needsUpdate }?.key,
+            actions = words.actions,
+            notSent = notSent[chat.id]?.let { kept -> if (kept) words.notSentKept else words.notSent },
             unread = chat.unread,
             at = last?.at ?: chat.lastActivity,
             alert = false,
@@ -196,6 +248,11 @@ internal class MessageNotifier(
     private fun WipeState.mayNotify() = when (this) {
         WipeState.Idle, is WipeState.Holding, is WipeState.CountingDown, WipeState.Done -> true
         is WipeState.Erasing, is WipeState.Failed -> false
+    }
+
+    private companion object {
+        /** An action waits no longer for its redraw: the system wants its answer (Android 8 s in all, iOS its background time). */
+        val REDRAW_LIMIT = 3.seconds
     }
 }
 

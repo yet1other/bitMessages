@@ -6,12 +6,12 @@ import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.feature.tab.settings.page.PeerItem
-import com.yet1other.bit.feature.tab.settings.page.privacy.dialog.blocked.PreviewBlockedPeersComponent
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.PreviewBlockedPeersComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.LocalDate
 
-/** For Compose previews and UI tests: read receipts on, 1 blocked, 2 verified. [blockedOpen]: the list dialog. */
+/** For Compose previews and UI tests: read receipts on, 1 blocked, 2 verified. [blockedOpen]: the list sheet. */
 class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
     private val state = MutableValue(
         PrivacyComponent.Model(
@@ -28,8 +28,8 @@ class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
     override val model: Value<PrivacyComponent.Model> = state
     override val notSaved: Flow<Unit> = emptyFlow()
 
-    private val dialog = MutableValue(if (blockedOpen) blockedDialog() else ChildSlot<Any, PrivacyComponent.Dialog>())
-    override val dialogSlot: Value<ChildSlot<*, PrivacyComponent.Dialog>> = dialog
+    private val sheet = MutableValue(if (blockedOpen) blockedSheet() else ChildSlot<Any, PrivacyComponent.Sheet>())
+    override val sheetSlot: Value<ChildSlot<*, PrivacyComponent.Sheet>> = sheet
 
     override fun onReadReceiptsToggled() {
         state.value = state.value.copy(readReceipts = !state.value.readReceipts)
@@ -44,21 +44,17 @@ class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
     }
 
     override fun onBlockedClicked() {
-        dialog.value = blockedDialog()
+        sheet.value = blockedSheet()
     }
 
     override fun onVerifiedPeerClicked(chat: ChatId) = Unit
 
     override fun onBackClicked() = Unit
 
-    override fun onDialogDismissed() {
-        dialog.value = ChildSlot()
-    }
-
-    private fun blockedDialog(): ChildSlot<Any, PrivacyComponent.Dialog> = ChildSlot(
+    private fun blockedSheet(): ChildSlot<Any, PrivacyComponent.Sheet> = ChildSlot(
         Child.Created(
             configuration = "blocked",
-            instance = PrivacyComponent.Dialog.Blocked(PreviewBlockedPeersComponent()),
+            instance = PrivacyComponent.Sheet.Blocked(PreviewBlockedPeersComponent(count = 1) { sheet.value = ChildSlot() }),
         ),
     )
 }

@@ -7,14 +7,21 @@ import com.yet1other.bit.domain.chat.ChatDraft
 import com.yet1other.bit.domain.chat.ChatDraftRepository
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.chat.MessageKey
+import com.yet1other.bit.domain.storage.NotStoredException
 import com.yet1other.bit.domain.storage.storing
+import com.yet1other.bit.feature.chat.UnsentTexts
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Instant
 
@@ -37,10 +44,11 @@ internal class ChatDrafts(
     private val repository: ChatDraftRepository,
     private val wallClock: WallClock,
     dispatchers: AppDispatchers,
-) {
+) : UnsentTexts {
     private class Held(var unsent: Unsent, var at: Instant) {
         var changed = true
         var writing = false
+        var write: Job? = null
         var pause: Job? = null
     }
 
@@ -51,15 +59,40 @@ internal class ChatDrafts(
     /** Counts the changes: a read that one overtook is read again. */
     private var changes = 0
 
+    private val additions = MutableSharedFlow<ChatId>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     /** Nothing when there is no draft, and when the phone cannot read. */
     suspend fun load(chat: ChatId): Unsent {
+        storing(onNotStored = { Log.w(TAG, "draft not read") }) { return read(chat) }
+        return held[chat]?.unsent ?: Unsent()
+    }
+
+    private suspend fun read(chat: ChatId): Unsent {
         while (true) {
             held[chat]?.let { return it.unsent }
             val before = changes
-            var stored: ChatDraft? = null
-            storing(onNotStored = { Log.w(TAG, "draft not read") }) { stored = repository.draft(chat) }
+            val stored = repository.draft(chat)
             if (before == changes) return stored?.let { Unsent(it.text, it.replyTo) } ?: Unsent()
         }
+    }
+
+    /** The draft of [chat] each time [add] changed it: an open composer has to show it, or its next key would undo it. */
+    fun added(chat: ChatId): Flow<Unsent> = additions.filter { it == chat }.map { load(chat) }
+
+    /** A draft that cannot be read is left alone: it may be there. */
+    override suspend fun add(chat: ChatId, text: String): Boolean {
+        val now = try {
+            read(chat)
+        } catch (_: NotStoredException) {
+            Log.w(TAG, "draft not read")
+            return false
+        }
+        change(chat, now.copy(text = if (now.text.isBlank()) text else "${now.text}\n$text"))
+        additions.tryEmit(chat)
+        save(chat)
+        val draft = held[chat] ?: return true
+        draft.write?.join()
+        return !draft.changed
     }
 
     fun change(chat: ChatId, unsent: Unsent) {
@@ -94,7 +127,7 @@ internal class ChatDrafts(
         draft.pause?.cancel()
         if (draft.writing) return
         draft.writing = true
-        scope.launch {
+        draft.write = scope.launch {
             try {
                 while (draft.changed) {
                     draft.changed = false

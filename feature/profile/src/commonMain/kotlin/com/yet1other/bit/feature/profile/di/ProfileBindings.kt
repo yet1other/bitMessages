@@ -7,7 +7,7 @@ import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
 
-/** The menu, block dialog and verification page have no Default yet (M5, M10), so no binding. */
+/** The menu and the verification page have no Default yet (M5, M10), so no binding. */
 @ContributesTo(AppScope::class)
 @BindingContainer
 abstract class ProfileBindings {

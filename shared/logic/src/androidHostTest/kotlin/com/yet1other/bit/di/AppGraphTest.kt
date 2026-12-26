@@ -1,6 +1,5 @@
 package com.yet1other.bit.di
 
-import com.yet1other.bit.domain.chat.ChatHistoryRepository
 import com.yet1other.bit.domain.chat.ChatMessage
 import com.yet1other.bit.domain.chat.HistoryPlace
 import app.cash.sqldelight.async.coroutines.synchronous
@@ -65,8 +64,6 @@ private object SilentRadio : BleRadio {
 /** The real graph with every module's contributions, over in-memory platform parts. */
 @DependencyGraph(AppScope::class, excludes = [AndroidAudioBindings::class, AndroidChatBindings::class, AndroidMediaBindings::class, AndroidFileBindings::class, MediaBindings::class])
 internal interface TestAppGraph : AppGraph, HostAudio, HostPhotos {
-    val chatHistory: ChatHistoryRepository
-
     @Provides
     fun databaseDriverFactory(): DatabaseDriverFactory = DatabaseDriverFactory {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { AppDatabase.Schema.synchronous().create(it) }

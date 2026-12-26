@@ -5,12 +5,16 @@ import com.yet1other.bit.domain.peer.Peer
 import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.profile.ProfileComponent
 import com.yet1other.bit.feature.profile.ProfileComponent.ActionButton
+import com.yet1other.bit.feature.profile.ProfileComponent.BlockRow
 import com.yet1other.bit.feature.profile.ProfileComponent.ProfileAction
 import com.yet1other.bit.feature.profile.ProfileComponent.Reach
 import com.yet1other.bit.feature.profile.ProfileComponent.Trust
 import com.yet1other.bit.feature.profile.store.ProfileStore
 
-/** Message is the only action (enabled once the chat has loaded): nobody can be made a favorite, verified or blocked here yet. */
+/**
+ * Message is the only button (enabled once the chat has loaded): nobody can be made a favorite or verified here yet. Block needs a peer
+ * whose identity is known. One who is blocked does not count as nearby.
+ */
 internal fun ProfileStore.State.toModel(): ProfileComponent.Model {
     val peer = header?.peer
     val name = peer?.name ?: PeerName(nickname = null, code = (header?.kind as? ChatKind.Private)?.peerCode.orEmpty())
@@ -24,12 +28,12 @@ internal fun ProfileStore.State.toModel(): ProfileComponent.Model {
             blocked = peer?.blocked == true,
             avatar = peer?.avatar,
         ),
-        reach = if (header?.nearby == true) Reach.Nearby else Reach.OutOfRange(lastSeen = null),
+        reach = if (header?.nearby == true && peer?.blocked != true) Reach.Nearby else Reach.OutOfRange(lastSeen = null),
         fingerprint = null,
         trust = peer.trust(),
         actions = listOf(ActionButton(ProfileAction.Message, enabled = header != null, on = false)),
         fastTransfer = null,
-        block = null,
+        block = peer?.let { if (it.blocked) BlockRow.Unblock else BlockRow.Block },
         hasMenu = false,
     )
 }

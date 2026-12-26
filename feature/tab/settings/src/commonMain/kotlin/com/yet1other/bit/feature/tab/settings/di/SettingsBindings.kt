@@ -20,6 +20,8 @@ import com.yet1other.bit.feature.tab.settings.page.notifications.DefaultNotifica
 import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.DefaultPrivacyComponentFactory
 import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.BlockedPeersComponent
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.DefaultBlockedPeersComponentFactory
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Binds
@@ -39,6 +41,9 @@ abstract class SettingsBindings {
 
     @Binds
     internal abstract val DefaultPrivacyComponentFactory.bindPrivacyComponentFactory: PrivacyComponent.Factory
+
+    @Binds
+    internal abstract val DefaultBlockedPeersComponentFactory.bindBlockedPeersComponentFactory: BlockedPeersComponent.Factory
 
     @Binds
     internal abstract val DefaultNotificationsComponentFactory.bindNotificationsComponentFactory:

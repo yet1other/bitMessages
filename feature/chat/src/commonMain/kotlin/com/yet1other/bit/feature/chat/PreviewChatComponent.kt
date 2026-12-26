@@ -15,8 +15,10 @@ import com.yet1other.bit.domain.chat.MessageText
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.domain.peer.PeerName
-import com.yet1other.bit.feature.chat.ChatComponent.Author
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.feature.chat.ChatComponent.Arrival
+import com.yet1other.bit.feature.chat.ChatComponent.Author
 import com.yet1other.bit.feature.chat.ChatComponent.Body
 import com.yet1other.bit.feature.chat.ChatComponent.Composer
 import com.yet1other.bit.feature.chat.ChatComponent.Dialog
@@ -29,18 +31,20 @@ import com.yet1other.bit.feature.chat.ChatComponent.Output
 import com.yet1other.bit.feature.chat.ChatComponent.Page
 import com.yet1other.bit.feature.chat.ChatComponent.Panel
 import com.yet1other.bit.feature.chat.ChatComponent.Peer
+import com.yet1other.bit.feature.chat.ChatComponent.Photo
 import com.yet1other.bit.feature.chat.ChatComponent.Quote
 import com.yet1other.bit.feature.chat.ChatComponent.Reach
 import com.yet1other.bit.feature.chat.ChatComponent.Selection
 import com.yet1other.bit.feature.chat.ChatComponent.SelectionAction
 import com.yet1other.bit.feature.chat.ChatComponent.Sheet
 import com.yet1other.bit.feature.chat.ChatComponent.SystemEvent
-import com.yet1other.bit.feature.chat.ChatComponent.Photo
 import com.yet1other.bit.feature.chat.ChatComponent.Transfer
 import com.yet1other.bit.feature.chat.ChatComponent.Transport
 import com.yet1other.bit.feature.chat.ChatComponent.Voice
 import com.yet1other.bit.feature.chat.dialog.delete.DeleteMessagesComponent
 import com.yet1other.bit.feature.chat.dialog.delete.PreviewDeleteMessagesComponent
+import com.yet1other.bit.feature.chat.emoji.EmojiText
+import com.yet1other.bit.feature.chat.files.FilePlace
 import com.yet1other.bit.feature.chat.mapper.counterOf
 import com.yet1other.bit.feature.chat.mapper.fileBody
 import com.yet1other.bit.feature.chat.mapper.firstLineOf
@@ -55,8 +59,6 @@ import com.yet1other.bit.feature.chat.menu.link.LinkMenuComponent
 import com.yet1other.bit.feature.chat.menu.link.PreviewLinkMenuComponent
 import com.yet1other.bit.feature.chat.menu.message.MessageMenuComponent
 import com.yet1other.bit.feature.chat.menu.message.PreviewMessageMenuComponent
-import com.yet1other.bit.feature.chat.emoji.EmojiText
-import com.yet1other.bit.feature.chat.files.FilePlace
 import com.yet1other.bit.feature.chat.panel.attach.AttachPanelComponent
 import com.yet1other.bit.feature.chat.panel.attach.PreviewAttachPanelComponent
 import com.yet1other.bit.feature.chat.panel.emoji.EmojiPanelComponent
@@ -79,11 +81,11 @@ import com.yet1other.bit.feature.chat.sheet.text.PreviewSelectTextComponent
 import com.yet1other.bit.feature.chat.store.Greeting
 import com.yet1other.bit.feature.chat.voice.PreviewVoiceRecorderComponent
 import com.yet1other.bit.feature.chat.voice.VoiceRecorderComponent
-import kotlin.time.Instant
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlin.time.Instant
 
 /**
  * For Compose previews and UI tests: the chat with Sam K. from Chat.dc.html. [state] picks a frame of the Chat,
@@ -260,7 +262,7 @@ class PreviewChatComponent(
 
     override fun onMoreClicked() {
         if (!can.hasMenu) return
-        menus.value = previewSlot(Menu.Chat(PreviewChatMenuComponent(muted = muted, searchOnly = !can.hasProfile, onOutput = ::onChatMenuOutput)))
+        menus.value = previewSlot(Menu.Chat(PreviewChatMenuComponent(muted = muted, searchOnly = !can.hasProfile, blocked = blocked, onOutput = ::onChatMenuOutput)))
     }
 
     override fun onMessageClicked(key: MessageKey) {
@@ -282,8 +284,10 @@ class PreviewChatComponent(
                     MessageMenuComponent.MessageAction.Info -> can.hasDeliveryInfo
                     MessageMenuComponent.MessageAction.Select -> can.canSelect
                     MessageMenuComponent.MessageAction.Delete -> can.canDeleteMessages
+                    MessageMenuComponent.MessageAction.Block -> message.author != null
                 }
             },
+            author = message.author?.name,
             onOutput = { onMessageMenuOutput(key, it) },
         )
         menus.value = previewSlot(Menu.Message(menu))
@@ -297,7 +301,11 @@ class PreviewChatComponent(
         val author = messageOf(key)?.author ?: return
         val menu = PreviewAuthorMenuComponent(author.name) { output ->
             closeMenu()
-            if (output == AuthorMenuComponent.Output.MessagePrivately) onOutput(Output.OpenChat(CHAT))
+            when (output) {
+                AuthorMenuComponent.Output.MessagePrivately -> onOutput(Output.OpenChat(CHAT))
+                AuthorMenuComponent.Output.Block -> openBlock(author.name) { noticeEvents.tryEmit(Notice.Blocked(author.id, author.name)) }
+                AuthorMenuComponent.Output.Dismissed -> Unit
+            }
         }
         menus.value = previewSlot(Menu.Author(key, menu))
     }
@@ -511,6 +519,16 @@ class PreviewChatComponent(
         render()
     }
 
+    override fun onUndoBlockClicked(peer: PeerId) = Unit
+
+    private fun openBlock(name: PeerName, onBlocked: () -> Unit) {
+        val dialog = PreviewBlockPeerComponent(name) { output ->
+            dialogs.value = ChildSlot()
+            if (output == BlockPeerComponent.Output.Blocked) onBlocked()
+        }
+        dialogs.value = previewSlot(Dialog.Block(dialog))
+    }
+
     override fun onSearchQueryChanged(query: String) {
         if (searchQuery == null) return
         searchQuery = query
@@ -587,6 +605,9 @@ class PreviewChatComponent(
                 MessageMenuComponent.MessageAction.Info -> openInfo(key)
                 MessageMenuComponent.MessageAction.Delete -> openDelete(listOf(key))
                 MessageMenuComponent.MessageAction.Select -> toggleSelection(key)
+                MessageMenuComponent.MessageAction.Block -> messageOf(key)?.author?.let { author ->
+                    openBlock(author.name) { noticeEvents.tryEmit(Notice.Blocked(author.id, author.name)) }
+                }
             }
         }
     }
@@ -607,11 +628,11 @@ class PreviewChatComponent(
                 selection = emptySet()
                 reply = null
             }
-            ChatMenuComponent.ChatMenuItem.Block -> {
+            ChatMenuComponent.ChatMenuItem.Block -> openBlock(current.value.peer.name) {
                 blocked = true
-                reply = null
-                entries = entries + PreviewEntry.Line(Item.System("block${nextKey++}", SystemEvent.Blocked, nextTime()))
+                render()
             }
+            ChatMenuComponent.ChatMenuItem.Unblock -> blocked = false
         }
         render()
     }
@@ -778,6 +799,7 @@ class PreviewChatComponent(
             hasMenu = can.hasMenu,
             canSelect = can.canSelect,
             canReply = !blocked && can.canReply,
+            canReact = !blocked && can.canReact,
             items = itemsOf(messages),
             place = place,
             composer = Composer(
@@ -983,7 +1005,7 @@ private fun file(state: FileState, mine: Boolean, askAgain: Boolean = false): Pr
     val file = MessageFile("trail-map.pdf", size = 840_000, state, bytesHere = 320_000, canAskAgain = askAgain)
     val message = ChatMessage(key, text = if (state == FileState.Complete) "Water points are marked" else "", mine, status = null, at = Instant.fromEpochMilliseconds(0), file = file)
     val status = if (!mine) null else if (state == FileState.Complete) MessageStatus.Read else MessageStatus.Delivered
-    return PreviewEntry.Message(key, mine, fileBody(message, file), time = "14:10", status = status)
+    return PreviewEntry.Message(key, mine, fileBody(message, file, blocked = false), time = "14:10", status = status)
 }
 
 private fun photoFile(note: Note?, transfer: Transfer?) = PreviewEntry.Message(

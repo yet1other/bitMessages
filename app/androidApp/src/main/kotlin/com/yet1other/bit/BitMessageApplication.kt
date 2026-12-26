@@ -6,21 +6,20 @@ import android.content.Intent
 import com.yet1other.bit.di.AppGraph
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.files.followOpenFiles
+import com.yet1other.bit.notifications.MessageActions
 import com.yet1other.bit.notifications.notifyAboutMessages
 import com.yet1other.bit.permissions.androidBluetoothAccess
 import com.yet1other.bit.permissions.androidNotificationAccess
-import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.chat_body_needs_update
-import com.yet1other.bit.resources.home_preview_voice
-import com.yet1other.bit.ui.common.fileMessage
-import com.yet1other.bit.ui.common.photoMessage
-import com.yet1other.bit.resources.notification_new_message
-import org.jetbrains.compose.resources.getString
+import com.yet1other.bit.ui.common.AppNotificationTexts
 
 /** Owns the app graph for the process; the activity's `LaunchComponent` takes the root factory from it. */
 class BitMessageApplication : Application() {
     val bluetooth: BluetoothAccess by lazy { androidBluetoothAccess(this) }
     private val messageNotifications by lazy { AndroidMessageNotifications(this) }
+
+    /** "Reply" and "Mark as read" of a notification ([MessageActionReceiver]). Null until [start] is read, and without a graph. */
+    internal var messageActions: MessageActions? = null
+        private set
 
     /**
      * Decided once per process, before anything touches the database (package A). Unless it is [AppStart.Ready] the
@@ -42,17 +41,12 @@ class BitMessageApplication : Application() {
                     meshService.launchReady()
                     it.graph.followOpenFiles(meshService.radioState.inFront)
                     // Here, not in the activity: the system may start the process with none (MeshRestartReceiver).
-                    it.graph.notifyAboutMessages(
+                    messageActions = it.graph.notifyAboutMessages(
                         messageNotifications,
                         inFront = meshService.radioState.inFront,
                         locked = phoneLocked(),
-                        voiceMessage = { length -> getString(Res.string.home_preview_voice, length) },
-                        needsUpdate = { getString(Res.string.chat_body_needs_update) },
-                        photoMessage = ::photoMessage,
-                        fileMessage = ::fileMessage,
-                    ) {
-                        getString(Res.string.notification_new_message)
-                    }
+                        texts = AppNotificationTexts,
+                    )
                 }
             }
     }

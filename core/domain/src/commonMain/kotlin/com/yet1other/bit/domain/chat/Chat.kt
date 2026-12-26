@@ -45,6 +45,8 @@ data class ChatSummary(
 )
 
 data class LastMessage(
+    /** Of the message described here: a notification marks read up to it, not up to one that came meanwhile. */
+    val key: MessageKey,
     val text: String,
     val mine: Boolean,
     /** Null for a message from the peer. */

@@ -116,7 +116,7 @@ private fun ChatSummary.toHit(
     name = name,
     initials = name.initial,
     colorIndex = peerColorIndex(peerCode),
-    nearby = nearby,
+    nearby = nearby && peer?.blocked != true,
     nicknameMatch = nicknameMatch,
     codeMatch = codeMatch,
     line = last?.text,
@@ -128,6 +128,7 @@ private fun ChatSummary.toHit(
     photo = last?.photo == true,
     file = last?.file,
     fileMatch = fileMatch,
+    blocked = peer?.blocked == true,
 )
 
 /** "0:12", rounded up as on the Chats row (ChatsStateMapper). */

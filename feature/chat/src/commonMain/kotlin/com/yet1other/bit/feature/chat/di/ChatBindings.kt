@@ -2,6 +2,7 @@ package com.yet1other.bit.feature.chat.di
 
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.DefaultChatComponentFactory
+import com.yet1other.bit.feature.chat.UnsentTexts
 import com.yet1other.bit.feature.chat.dialog.clear.ClearHistoryComponent
 import com.yet1other.bit.feature.chat.dialog.clear.DefaultClearHistoryComponentFactory
 import com.yet1other.bit.feature.chat.dialog.delete.DefaultDeleteMessagesComponentFactory
@@ -32,6 +33,7 @@ import com.yet1other.bit.feature.chat.sheet.reactions.DefaultReactionsComponentF
 import com.yet1other.bit.feature.chat.sheet.reactions.ReactionsComponent
 import com.yet1other.bit.feature.chat.sheet.text.DefaultSelectTextComponentFactory
 import com.yet1other.bit.feature.chat.sheet.text.SelectTextComponent
+import com.yet1other.bit.feature.chat.store.ChatDrafts
 import com.yet1other.bit.feature.chat.viewer.DefaultPhotoViewerComponentFactory
 import com.yet1other.bit.feature.chat.viewer.PhotoViewerComponent
 import com.yet1other.bit.feature.chat.voice.DefaultVoiceRecorderComponentFactory
@@ -50,6 +52,9 @@ import dev.zacsweers.metro.ContributesTo
 abstract class ChatBindings {
     @Binds
     internal abstract val DefaultChatComponentFactory.bindChatComponentFactory: ChatComponent.Factory
+
+    @Binds
+    internal abstract val ChatDrafts.bindUnsentTexts: UnsentTexts
 
     @Binds
     internal abstract val DefaultMessageMenuComponentFactory.bindMessageMenuComponentFactory: MessageMenuComponent.Factory

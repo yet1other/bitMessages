@@ -17,6 +17,8 @@ internal class DefaultAuthorMenuComponent(
 
     override fun onMessagePrivatelyClicked() = onOutput(Output.MessagePrivately)
 
+    override fun onBlockClicked() = onOutput(Output.Block)
+
     override fun onDismissed() = onOutput(Output.Dismissed)
 }
 

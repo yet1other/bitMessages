@@ -16,22 +16,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.chat.menu.chat.ChatMenuComponent
 import com.yet1other.bit.feature.chat.menu.chat.ChatMenuComponent.ChatMenuItem
 import com.yet1other.bit.feature.chat.menu.chat.PreviewChatMenuComponent
+import com.yet1other.bit.resources.*
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.CircleIconButton
+import com.yet1other.bit.ui.common.peerNameText
 import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * The chat's more-options menu (Chat.dc.html "menu", "muted-menu"): View profile, Search, Mute or Unmute, Clear history on
- * this phone (error colour), Block. An M3 menu on surface-container-high with large corners, at least 248 dp wide.
+ * this phone (error colour), Block or Unblock with the name. An M3 menu on surface-container-high with large corners, at least 248 dp wide.
  *
  * It is a [DropdownMenu], so it opens under its parent's bounds: call it inside the Box that holds the More button.
  * The theme's motion scheme scales it in; under reduce motion it only fades.
@@ -50,7 +51,7 @@ internal fun ChatMenu(component: ChatMenuComponent, modifier: Modifier = Modifie
         model.items.forEach { item ->
             val error = item == ChatMenuItem.ClearHistory
             DropdownMenuItem(
-                text = { Text(stringResource(item.label), style = MaterialTheme.typography.bodyLarge) },
+                text = { Text(label(item, model.peer), style = MaterialTheme.typography.bodyLarge) },
                 onClick = { component.onItemClicked(item) },
                 leadingIcon = {
                     Icon(painterResource(item.icon), contentDescription = null, modifier = Modifier.size(AppTokens.Size.icon))
@@ -68,15 +69,16 @@ internal fun ChatMenu(component: ChatMenuComponent, modifier: Modifier = Modifie
     }
 }
 
-private val ChatMenuItem.label: StringResource
-    get() = when (this) {
-        ChatMenuItem.ViewProfile -> Res.string.chatsheet_menu_view_profile
-        ChatMenuItem.Search -> Res.string.chatsheet_menu_search
-        ChatMenuItem.Mute -> Res.string.chatsheet_menu_mute
-        ChatMenuItem.Unmute -> Res.string.chatsheet_menu_unmute
-        ChatMenuItem.ClearHistory -> Res.string.chatsheet_menu_clear_history
-        ChatMenuItem.Block -> Res.string.chatsheet_menu_block
-    }
+@Composable
+private fun label(item: ChatMenuItem, peer: PeerName?): String = when (item) {
+    ChatMenuItem.ViewProfile -> stringResource(Res.string.chatsheet_menu_view_profile)
+    ChatMenuItem.Search -> stringResource(Res.string.chatsheet_menu_search)
+    ChatMenuItem.Mute -> stringResource(Res.string.chatsheet_menu_mute)
+    ChatMenuItem.Unmute -> stringResource(Res.string.chatsheet_menu_unmute)
+    ChatMenuItem.ClearHistory -> stringResource(Res.string.chatsheet_menu_clear_history)
+    ChatMenuItem.Block -> stringResource(Res.string.profile_block, peer?.let { peerNameText(it) }.orEmpty())
+    ChatMenuItem.Unblock -> stringResource(Res.string.profile_unblock, peer?.let { peerNameText(it) }.orEmpty())
+}
 
 private val ChatMenuItem.icon: DrawableResource
     get() = when (this) {
@@ -85,7 +87,7 @@ private val ChatMenuItem.icon: DrawableResource
         ChatMenuItem.Mute -> Res.drawable.ic_notifications_off
         ChatMenuItem.Unmute -> Res.drawable.ic_notifications_active
         ChatMenuItem.ClearHistory -> Res.drawable.ic_delete_sweep
-        ChatMenuItem.Block -> Res.drawable.ic_block
+        ChatMenuItem.Block, ChatMenuItem.Unblock -> Res.drawable.ic_block
     }
 
 @Composable

@@ -50,6 +50,7 @@ Clean Architecture, SOLID, KISS, YAGNI. In practice:
 | `:feature:root` | `feature/root` | `RootComponent`: onboarding until the identity is Ready, then `:feature:tab:main` (nothing else). `launch/LaunchComponent`, the top of the tree over it: picks the launch's screen from `AppStart` (the root; C11 alone after a failed resumed wipe; the "Update" screen for a newer database) and swaps in a new root after a wipe. The platform entry points choose no screen |
 | `:feature:onboarding` | `feature/onboarding` | C1 onboarding |
 | `:feature:avatar` | `feature/avatar` | The avatar picker (ADR-055 §8): it only chooses; the screen that shows it keeps it in its own sheet `ChildSlot` and stores the choice |
+| `:feature:block` | `feature/block` | The question "Block Sam?" (ADR-060): it blocks and tells its owner the result; each screen that opens it keeps it in its own `ChildSlot` |
 | `:feature:chat` | `feature/chat` | The one chat screen: private chats (C3), Saved messages (C16) and the Live area (C5). What a chat shows and allows comes from `ChatKind.capabilities` (ADR-044) |
 | `:feature:profile` | `feature/profile` | C7 profile; opened from a chat as the third Chats panel |
 | `:feature:wipe` | `feature/wipe` | C11 emergency wipe: hold 3 s, opened from Settings, the Android shortcut or the iOS quick action, in a root `ChildSlot` (ADR-039) |

@@ -82,7 +82,7 @@
     <string name="chat_note_waits_photos">Фото уйдут, когда %1$s будет рядом.</string>
     <string name="chat_note_waits_file">Файл уйдёт, когда %1$s будет рядом.</string>
     <string name="chat_note_waits_message">Сообщение уйдёт, когда %1$s будет рядом.</string>
-    <string name="chat_note_failed">Не доставлено. Время ожидания в Исходящих истекло.</string>
+    <string name="chat_note_failed">Не доставлено.</string>
     <string name="chat_note_too_old">Не доставлено. Отправить снова уже нельзя: прошло больше 30 дней.</string>
     <string name="chat_note_paused">Пауза: %1$s вне зоны. Продолжим, когда %1$s вернётся.</string>
     <string name="chat_quote_missing">Исходного сообщения здесь нет</string>
@@ -100,6 +100,9 @@
     <string name="chat_reaction_peer">%1$s: %2$s. Дважды коснитесь, чтобы добавить такую же</string>
     <string name="chat_reaction_mine">Ваша реакция: %1$s. Дважды коснитесь, чтобы убрать</string>
     <string name="chat_reaction_mine_pending">Ваша реакция: %1$s, ждёт доставки. Дважды коснитесь, чтобы убрать</string>
+    <string name="chat_reaction_both_shown">Вы и %1$s: %2$s</string>
+    <string name="chat_reaction_peer_shown">%1$s: %2$s</string>
+    <string name="chat_reaction_mine_shown">Ваша реакция: %1$s</string>
     <plurals name="chat_reaction_limit">
         <item quantity="one">Можно поставить не больше %1$d реакции на сообщение.</item>
         <item quantity="few">Можно поставить не больше %1$d реакций на сообщение.</item>
@@ -218,7 +221,7 @@
     <string name="chat_replying_to">Ответ для %1$s: %2$s</string>
     <string name="chat_cancel_reply">Отменить ответ</string>
     <string name="chat_blocked_title">Вы заблокировали %1$s</string>
-    <string name="chat_blocked_body">%1$s не может писать вам и не видит ваше фото.</string>
+    <string name="chat_blocked_body">%1$s не может писать вам.</string>
     <string name="chat_unblock">Разблокировать</string>
     <string name="chat_scroll_latest">Вниз</string>
     <string name="chat_edit">Изменить</string>

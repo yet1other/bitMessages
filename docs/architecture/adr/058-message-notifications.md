@@ -57,7 +57,24 @@ and Blue Falcon already wraps the iOS part.
   unlocked. The text is then in no notification of a locked phone, whatever its settings.
 - **iOS** decides itself ("Show Previews", by default only when unlocked). The notification has a category with "New
   message" as the hidden placeholder and the name kept.
-- No conversation shortcuts, no inline reply, no picture: each would leave a copy of the chat list with the launcher.
+- No conversation shortcuts, no picture: each would leave a copy of the chat list with the launcher.
+
+### Reply and Mark as read (amendment 2026-12-25, order 3 B15)
+An inline reply was forbidden together with the shortcuts. It needs none, so the reason does not hold for it.
+- **Where.** On the notification of a private chat whose newest message is the peer's, and only while the notification shows that
+  message: nobody answers or confirms what they cannot see. Android leaves both actions out while the phone is locked and "Text on lock
+  screen" is off, iOS with "Show Previews: Never".
+- **Both need an unlocked phone**, Mark as read too: whoever holds the phone could otherwise send the peer a read receipt. iOS
+  `authenticationRequired`; Android `setAuthenticationRequired` from API 31, and on every version the receiver does nothing while the phone is
+  locked.
+- **Up to the message shown** (`LastMessage.key`), never "all": what came meanwhile stays unread. The receipt follows the user's setting.
+  Older messages of the same chat are read with it, also those of a burst that no notification showed: opening the chat does the same.
+- **Reply** is an ordinary text without a quote, then the chat is read up to the same message. It is never cut. One that is too long or was not
+  stored goes to the chat's draft, after what is there, and the notification says "Not sent" and opens the chat.
+- The system gets no suggestions of replies to make, and the sent text is not put into the notification again.
+- During a wipe, or for a chat that is gone or blocked, an action does nothing and stores nothing.
+- **Accepted:** an app that the user gave access to notifications (a watch, a car, an automation tool) can use both actions while the phone is
+  unlocked, as with every messenger. It could read the notification before too.
 
 ### Emergency wipe
 - Delivered and pending notifications are already cleared by `PlatformWipe.clearSystemTraces()` (architecture §7.5). New: the
@@ -90,5 +107,5 @@ and Blue Falcon already wraps the iOS part.
 ## To verify on a phone
 App open on each tab and in a chat (nothing), then left (still nothing), then a new message; swiped away; muted; archived with and without mute; the phone
 locked, with the switch on and off and the phone's own setting at "show all"; lock with a notification shown; a second
-message in the same chat; two chats; a tap from a cold start; reading in the app removes it; permission refused, then
+message in the same chat; two chats; Reply and Mark as read, locked, unlocked and after the process was killed; a tap from a cold start; reading in the app removes it; permission refused, then
 allowed in the system settings; the wipe with notifications shown.

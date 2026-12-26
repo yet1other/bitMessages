@@ -8,7 +8,6 @@
     <string name="chatsheet_menu_mute">Mute</string>
     <string name="chatsheet_menu_unmute">Unmute</string>
     <string name="chatsheet_menu_clear_history">Clear history on this phone</string>
-    <string name="chatsheet_menu_block">Block</string>
 
     <!-- Days, times, sizes and quoted bodies -->
     <string name="chatsheet_day_today">Today</string>

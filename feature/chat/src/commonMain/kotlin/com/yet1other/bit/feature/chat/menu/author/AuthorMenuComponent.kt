@@ -6,12 +6,14 @@ import com.yet1other.bit.domain.peer.PeerName
 
 /**
  * The menu of somebody who writes in a chat of many (C5 "Tap nickname: message privately"), at the name above their
- * message. Block comes with M5 (ADR-046 §10).
+ * message, and "Block Alex" (ADR-060).
  */
 interface AuthorMenuComponent {
     val model: Value<Model>
 
     fun onMessagePrivatelyClicked()
+
+    fun onBlockClicked()
 
     /** The scrim, back or Escape. */
     fun onDismissed()
@@ -22,6 +24,8 @@ interface AuthorMenuComponent {
         data object Dismissed : Output
 
         data object MessagePrivately : Output
+
+        data object Block : Output
     }
 
     fun interface Factory {

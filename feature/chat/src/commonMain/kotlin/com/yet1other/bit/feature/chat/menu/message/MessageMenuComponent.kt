@@ -3,6 +3,7 @@ package com.yet1other.bit.feature.chat.menu.message
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.Value
 import com.yet1other.bit.domain.chat.ChatCapabilities
+import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.QuickReaction
 
@@ -35,8 +36,10 @@ interface MessageMenuComponent {
         val reactions: List<QuickChoice>,
         /** The "+" at the end of the row. Only with a row. */
         val moreReactions: Boolean,
-        /** In design order: Send again, Reply, Copy, Select text, Forward, Share, Save, Edit, Info, Delete on this phone (error colour), Select. */
+        /** In design order: Send again, Reply, Copy, Select text, Forward, Share, Save, Edit, Info, Delete on this phone (error colour), Select, Block. */
         val actions: List<MessageAction>,
+        /** Whom [MessageAction.Block] names. */
+        val author: PeerName? = null,
     )
 
     /** The pressed message as the menu shows it. */
@@ -78,6 +81,9 @@ interface MessageMenuComponent {
 
         /** check_circle: selection mode with this message selected (not on the design's menu; the lead's list). */
         Select,
+
+        /** block "Block Alex": who wrote it, where several people write. */
+        Block,
     }
 
     sealed interface Output {
@@ -108,6 +114,8 @@ interface MessageMenuComponent {
             canEdit: Boolean,
             /** A file that is here whole: Share and Save. */
             hasFile: Boolean,
+            /** Somebody else who can be blocked: Block. */
+            author: PeerName?,
             onOutput: (Output) -> Unit,
         ): MessageMenuComponent
     }

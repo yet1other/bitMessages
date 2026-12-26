@@ -7,24 +7,29 @@ import com.arkivanov.essenty.backhandler.BackHandlerOwner
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.peer.PeerName
-import com.yet1other.bit.feature.profile.dialog.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
+import kotlinx.coroutines.flow.Flow
 
 /**
  * C7 peer profile (Profile.dc.html, Profile-states, Motion-profile): the hero (avatar, name, verified badge, status
  * line, reach), the Message / Favorite / Verify buttons, the fingerprint, the trust level, the fast transfer row and
  * Block. Shown in the chats panel's extra pane, opened from the chat's title.
  *
- * In the code (from `ChatRepository.chat(id)`): the peer's name, avatar and trust, nearby or out of range, and Message. Beyond the code, filled only by
+ * In the code (from `ChatRepository.chat(id)`): the peer's name, avatar and trust, nearby or out of range, Message, Block and Unblock
+ * ([Dialog.Block], ADR-060). Beyond the code, filled only by
  * [PreviewProfileComponent] (docs/architecture/12-milestones.md):
  * - M3: "via 2 hops", "seen 14:20".
  * - M5: the fingerprint, the status line (PEER_STATE), Favorite and mutual favorite, Verify and the verified badge
- *   ([Page.Verify], ADR-013), Block and Unblock ([Dialog.Block]).
+ *   ([Page.Verify], ADR-013).
  * - M10: the fast transfer row and the menu with Unpair fast transfer ([Menu.More]).
  */
 interface ProfileComponent : BackHandlerOwner {
     val model: Value<Model>
+
+    /** A block or an unblock the phone could not store. */
+    val notSaved: Flow<Unit>
 
     /** More options in the top bar: only when [Model.hasMenu]. */
     val menuSlot: Value<ChildSlot<*, Menu>>
@@ -42,7 +47,7 @@ interface ProfileComponent : BackHandlerOwner {
     /** The fast transfer row ([Model.fastTransfer]); [FastTransfer.NeedsPairing] starts pairing (C13). */
     fun onFastTransferClicked()
 
-    /** The Block / Unblock row ([Model.block]). */
+    /** The Block / Unblock row ([Model.block]): Block asks first, Unblock is at once. */
     fun onBlockClicked()
 
     fun onMoreClicked()
@@ -125,7 +130,7 @@ interface ProfileComponent : BackHandlerOwner {
     }
 
     sealed interface Dialog {
-        /** "Block Sam?" (M5): Preview only. */
+        /** "Block Sam?" */
         class Block(val component: BlockPeerComponent) : Dialog
     }
 

@@ -67,11 +67,12 @@ internal data class ReactionChipItem(
  * A reaction chip: 28 dp visual with a 2 dp ring in [ringColor] (the page colour, so it separates from the
  * bubble it overlaps), emoji 16 sp and count label-medium. Touch target is 48 dp: Compose widens small
  * pointer targets to 48 dp, so the layout stays 28 dp. Count changes cross-fade; width animates.
+ * [onClick] null: only shown, no button.
  */
 @Composable
 internal fun ReactionChip(
     item: ReactionChipItem,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     ringColor: Color = MaterialTheme.colorScheme.surface,
     onClickLabel: String? = null,
@@ -89,6 +90,7 @@ internal fun ReactionChip(
             .graphicsLayer { this.alpha = alpha }
             .semantics(mergeDescendants = true) {
                 contentDescription = item.contentDescription
+                if (onClick == null) return@semantics
                 selected = item.selected
                 role = Role.Button
                 if (onClickLabel != null) this.onClick(label = onClickLabel, action = null)
@@ -111,7 +113,7 @@ internal fun ReactionChip(
 @Composable
 internal fun ReactionOverflowChip(
     hiddenCount: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     ringColor: Color = MaterialTheme.colorScheme.surface,
 ) {
@@ -123,6 +125,7 @@ internal fun ReactionOverflowChip(
         ringColor = ringColor,
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = label
+            if (onClick == null) return@semantics
             role = Role.Button
             this.onClick(label = clickLabel, action = null)
         },
@@ -134,7 +137,7 @@ internal fun ReactionOverflowChip(
 @Composable
 private fun ChipSurface(
     selected: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     ringColor: Color,
     modifier: Modifier,
     content: @Composable () -> Unit,
@@ -144,15 +147,10 @@ private fun ChipSurface(
     val colors = MaterialTheme.colorScheme
     val motion = rememberAppMotion()
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Surface(
-            onClick = onClick,
-            modifier = modifier.focusRing(focused, CircleShape, colors.primary, offset = 1.dp),
-            shape = CircleShape,
-            color = if (selected) colors.secondaryContainer else colors.surfaceContainerHighest,
-            contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
-            border = BorderStroke(2.dp, ringColor),
-            interactionSource = interactions,
-        ) {
+        val color = if (selected) colors.secondaryContainer else colors.surfaceContainerHighest
+        val contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface
+        val border = BorderStroke(2.dp, ringColor)
+        val row: @Composable () -> Unit = {
             Row(
                 modifier = Modifier
                     .animateContentSize(motion.fastSpatial())
@@ -163,6 +161,20 @@ private fun ChipSurface(
             ) {
                 content()
             }
+        }
+        if (onClick == null) {
+            Surface(modifier, CircleShape, color, contentColor, border = border, content = row)
+        } else {
+            Surface(
+                onClick = onClick,
+                modifier = modifier.focusRing(focused, CircleShape, colors.primary, offset = 1.dp),
+                shape = CircleShape,
+                color = color,
+                contentColor = contentColor,
+                border = border,
+                interactionSource = interactions,
+                content = row,
+            )
         }
     }
 }
@@ -176,7 +188,8 @@ private fun ChipSurface(
 @Composable
 internal fun ReactionChipRow(
     items: List<ReactionChipItem>,
-    onChipClick: (ReactionChipItem) -> Unit,
+    /** Null: the chips are only shown. */
+    onChipClick: ((ReactionChipItem) -> Unit)?,
     onOverflowClick: () -> Unit,
     modifier: Modifier = Modifier,
     maxChips: Int = 5,
@@ -196,12 +209,12 @@ internal fun ReactionChipRow(
                     enter = motion.popEnter() + expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.Start, clip = false),
                     exit = motion.fadeExit() + shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.Start, clip = false),
                 ) {
-                    ReactionChip(entry.item, onClick = { onChipClick(entry.item) }, ringColor = ringColor)
+                    ReactionChip(entry.item, onClick = onChipClick?.let { click -> { click(entry.item) } }, ringColor = ringColor)
                 }
             }
         }
         if (overflow) {
-            ReactionOverflowChip(items.size - shown.size, onClick = onOverflowClick, ringColor = ringColor)
+            ReactionOverflowChip(items.size - shown.size, onClick = onOverflowClick.takeIf { onChipClick != null }, ringColor = ringColor)
         }
     }
 }

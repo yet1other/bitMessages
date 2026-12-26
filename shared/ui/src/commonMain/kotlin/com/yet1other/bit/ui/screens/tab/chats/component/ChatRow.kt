@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -52,19 +53,20 @@ import com.yet1other.bit.domain.chat.ChatKind
 import com.yet1other.bit.feature.tab.chats.ChatsComponent
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
+import com.yet1other.bit.resources.chat_body_needs_update
 import com.yet1other.bit.resources.chat_empty
 import com.yet1other.bit.resources.chat_typing
 import com.yet1other.bit.resources.home_preview_draft
 import com.yet1other.bit.resources.home_preview_reaction
 import com.yet1other.bit.resources.home_preview_sender
 import com.yet1other.bit.resources.home_preview_voice
-import com.yet1other.bit.resources.chat_body_needs_update
 import com.yet1other.bit.resources.home_row_group
 import com.yet1other.bit.resources.home_row_hops
 import com.yet1other.bit.resources.home_row_muted
 import com.yet1other.bit.resources.home_row_pinned
 import com.yet1other.bit.resources.home_row_unread
 import com.yet1other.bit.resources.home_status_failed
+import com.yet1other.bit.resources.ic_block
 import com.yet1other.bit.resources.ic_check
 import com.yet1other.bit.resources.ic_done_all
 import com.yet1other.bit.resources.ic_error
@@ -73,11 +75,12 @@ import com.yet1other.bit.resources.ic_notifications_off
 import com.yet1other.bit.resources.ic_outbox
 import com.yet1other.bit.resources.ic_push_pin
 import com.yet1other.bit.resources.ic_radar
-import com.yet1other.bit.resources.saved_only_here
-import com.yet1other.bit.resources.saved_title
 import com.yet1other.bit.resources.ic_status_sending
+import com.yet1other.bit.resources.profile_trust_blocked
 import com.yet1other.bit.resources.reach_nearby
 import com.yet1other.bit.resources.reach_not_nearby
+import com.yet1other.bit.resources.saved_only_here
+import com.yet1other.bit.resources.saved_title
 import com.yet1other.bit.resources.status_delivered
 import com.yet1other.bit.resources.status_queued
 import com.yet1other.bit.resources.status_sending
@@ -121,7 +124,7 @@ internal class SwipeAction(
 /**
  * A chat row of Home and of the Archived page (design C2): the 40 dp avatar with the radar badge while the chat is
  * reachable, the name with the group and muted icons, the pin of a pinned chat before the time, then the own message
- * status, the preview and the unread badge. 72 dp min; at large text sizes the time wraps under a long name and the
+ * status, the preview and the unread badge; of a blocked peer "Blocked" in place of the preview. 72 dp min; at large text sizes the time wraps under a long name and the
  * preview takes two lines.
  *
  * The row is one stop for screen readers: its label is the whole row ("Sam K., muted. Nearby. You: text,
@@ -280,6 +283,7 @@ private fun ChatRowBody(
                 colorIndex = row.colorIndex,
                 size = AvatarSize.Medium,
                 selected = checked,
+                modifier = if (row.blocked && !checked) Modifier.alpha(AppTokens.Opacity.disabledContent) else Modifier,
                 badge = if (row.reach.isOnMesh() && !checked) {
                     { AvatarBadge(icon = radar, ringColor = background) }
                 } else {
@@ -369,13 +373,15 @@ internal fun PreviewLine(row: ChatsComponent.Row, showUnread: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val preview = row.preview
-        val status = (preview as? ChatsComponent.Preview.Message)?.takeIf { it.mine && !row.typing && row.draft == null }?.status
+        val status = (preview as? ChatsComponent.Preview.Message)?.takeIf { it.mine && !row.typing && row.draft == null && !row.blocked }?.status
+        if (row.blocked) RowIcon(Res.drawable.ic_block)
         if (status != null) {
             val failed = status == ChatsComponent.Status.Failed
             RowIcon(status.icon, tint = if (failed) colors.error else colors.onSurfaceVariant)
         }
         Text(
             text = when {
+                row.blocked -> AnnotatedString(stringResource(Res.string.profile_trust_blocked))
                 row.typing -> AnnotatedString(stringResource(Res.string.chat_typing))
                 row.draft != null -> draftText(row.draft.orEmpty(), colors.error)
                 else -> AnnotatedString(previewText(preview))
@@ -516,6 +522,7 @@ private fun chatRowLabel(row: ChatsComponent.Row, showUnread: Boolean): String {
     }.joinToString(", ")
     val preview = row.preview
     val message = when {
+        row.blocked -> stringResource(Res.string.profile_trust_blocked)
         row.typing -> stringResource(Res.string.chat_typing)
         row.draft != null -> draftText(row.draft.orEmpty(), Color.Unspecified).text
         preview is ChatsComponent.Preview.Message && preview.mine -> {
@@ -527,7 +534,7 @@ private fun chatRowLabel(row: ChatsComponent.Row, showUnread: Boolean): String {
     }
     val parts = buildList {
         add(name)
-        add(row.reach.text())
+        if (!row.blocked) add(row.reach.text())
         add(message)
         add(row.time.text())
         if (showUnread && row.unread > 0) add(pluralStringResource(Res.plurals.home_row_unread, row.unread, row.unread))

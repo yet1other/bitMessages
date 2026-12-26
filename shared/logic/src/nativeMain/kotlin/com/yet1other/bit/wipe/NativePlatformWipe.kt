@@ -35,7 +35,7 @@ internal class NativePlatformWipe : PlatformWipe {
         check(left == 0) { "$left folders not emptied" }
     }
 
-    override fun clearSystemTraces() {
+    override suspend fun clearSystemTraces() {
         val center = UNUserNotificationCenter.currentNotificationCenter()
         center.removeAllDeliveredNotifications()
         center.removeAllPendingNotificationRequests()

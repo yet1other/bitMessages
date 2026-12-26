@@ -36,15 +36,17 @@ internal class PeopleStoreFactory(
         override fun executeAction(action: PeopleStore.Action) {
             when (action) {
                 PeopleStore.Action.Observe ->
-                    scope.launch { people.people.collect { all -> show(all.filterNot { it.peer.blocked }) } }
+                    scope.launch { people.people.collect(::show) }
             }
         }
 
         private fun show(people: List<Person>) {
-            val nearby = people.filter { it.nearby }.mapTo(HashSet()) { it.chat }
+            // Somebody blocked leaves the area at once.
+            val others = people.filterNot { it.peer.blocked }
+            val nearby = others.filter { it.nearby }.mapTo(HashSet()) { it.chat }
             // Only somebody who was in the area leaves it: at the first load nobody was.
             val before = state().inArea
-            val away = people.map { it.chat }.filterTo(HashSet()) { it !in nearby && it in before }
+            val away = others.map { it.chat }.filterTo(HashSet()) { it !in nearby && it in before }
             leaving.keys.filter { it !in away }.forEach { leaving.remove(it)?.cancel() }
             dispatch(PeopleStore.Msg.PeopleLoaded(people, inArea = nearby + away))
             away.filter { it !in leaving }.forEach { chat ->

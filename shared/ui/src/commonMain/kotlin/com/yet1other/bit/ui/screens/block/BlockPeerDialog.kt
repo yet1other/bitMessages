@@ -1,27 +1,29 @@
-package com.yet1other.bit.ui.screens.profile.dialog.block
+package com.yet1other.bit.ui.screens.block
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import com.yet1other.bit.feature.profile.dialog.block.BlockPeerComponent
-import com.yet1other.bit.feature.profile.dialog.block.PreviewBlockPeerComponent
+import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.ConfirmDialog
+import com.yet1other.bit.ui.common.peerNameText
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * "Block Sam?" (Profile.dc.html "block-confirm"): the block icon, "Sam cannot send you messages. You can unblock Sam
- * in Settings, Privacy.", Cancel and Block in the error colour. Cancel, the scrim and back call
+ * "Block Sam?" (Profile.dc.html "block-confirm"): the block icon, what it does and what it does not (ADR-060),
+ * Cancel and Block in the error colour. Cancel, the scrim and back call
  * [BlockPeerComponent.onCancelClicked].
  */
 @Composable
 internal fun BlockPeerDialog(component: BlockPeerComponent) {
     val model by component.model.subscribeAsState()
-    val name = model.nickname ?: stringResource(Res.string.peer_name, model.code)
+    val name = peerNameText(model.name)
     ConfirmDialog(
         title = stringResource(Res.string.profile_block_title, name),
         text = stringResource(Res.string.profile_block_body, name),
@@ -42,5 +44,5 @@ private fun BlockPeerLightPreview() {
 @Preview
 @Composable
 private fun BlockPeerDarkPreview() {
-    AppTheme(darkTheme = true) { BlockPeerDialog(PreviewBlockPeerComponent(nickname = null)) }
+    AppTheme(darkTheme = true) { BlockPeerDialog(PreviewBlockPeerComponent(PeerName(null, "7C41"))) }
 }

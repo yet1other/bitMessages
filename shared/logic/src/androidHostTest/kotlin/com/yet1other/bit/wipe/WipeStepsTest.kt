@@ -1,7 +1,6 @@
 package com.yet1other.bit.wipe
 
 import com.yet1other.bit.domain.chat.ChatDraftRepository
-import com.yet1other.bit.domain.chat.ChatHistoryRepository
 import com.yet1other.bit.domain.chat.ChatMessage
 import com.yet1other.bit.domain.chat.ChatPlace
 import com.yet1other.bit.domain.chat.HistoryPlace
@@ -731,7 +730,7 @@ class WipeStepsTest {
                 listOf("-wal", "-shm", "-journal").forEach { File(database.path + it).delete() }
             }
             override fun deleteFiles() = onFiles()
-            override fun clearSystemTraces() = Unit
+            override suspend fun clearSystemTraces() = Unit
         },
         AudioSwitch(),
         files,
@@ -751,7 +750,6 @@ class WipeStepsTest {
 @DependencyGraph(AppScope::class, excludes = [AndroidAudioBindings::class, AndroidChatBindings::class, AndroidMediaBindings::class, AndroidFileBindings::class, MediaBindings::class])
 internal interface WipeTestGraph : AppGraph, HostAudio, HostPhotos {
     val savedMessages: SavedMessagesRepository
-    val chatHistory: ChatHistoryRepository
     val chatDrafts: ChatDraftRepository
     val chatComponent: ChatComponent.Factory
 

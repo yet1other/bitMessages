@@ -11,6 +11,8 @@ import com.yet1other.bit.domain.chat.DeleteMessagesResult
 import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.chat.SetReactionsResult
 import com.yet1other.bit.domain.peer.Avatar
+import com.yet1other.bit.domain.peer.BlockRepository
+import com.yet1other.bit.domain.peer.BlockedPeer
 import com.yet1other.bit.domain.peer.Peer
 import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.domain.peer.PeerName
@@ -48,13 +50,18 @@ class ProfileStoreTest {
         override suspend fun messageDetails(chat: ChatId, key: com.yet1other.bit.domain.chat.MessageKey): com.yet1other.bit.domain.chat.MessageDetails? = null
         override suspend fun deleteMessages(chat: ChatId, keys: List<com.yet1other.bit.domain.chat.MessageKey>, forEveryone: Boolean) = DeleteMessagesResult.Committed(0)
     }
+    private val blocks = object : BlockRepository {
+        override val blocked: Flow<List<BlockedPeer>> = emptyFlow()
+        override suspend fun block(id: PeerId): Boolean = error("the dialog blocks")
+        override suspend fun unblock(id: PeerId): Boolean = true
+    }
     private lateinit var store: ProfileStore
 
     @BeforeTest
     fun setUp() {
         isAssertOnMainThreadEnabled = false
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        store = ProfileStoreFactory(DefaultStoreFactory(), repository).create(ChatId(1))
+        store = ProfileStoreFactory(DefaultStoreFactory(), repository, blocks).create(ChatId(1))
     }
 
     @AfterTest
@@ -115,7 +122,7 @@ class ProfileStoreTest {
         assertEquals(ProfileComponent.Trust.Unknown, model.trust)
         assertNull(model.fingerprint)
         assertNull(model.fastTransfer)
-        assertNull(model.block)
+        assertNull(model.block, "nobody is known behind the code")
         assertFalse(model.hasMenu)
         assertFalse(model.peer.verified)
     }

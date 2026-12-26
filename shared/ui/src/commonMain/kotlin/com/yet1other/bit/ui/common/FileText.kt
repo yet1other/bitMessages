@@ -5,7 +5,6 @@ import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.home_preview_file
 import com.yet1other.bit.resources.home_preview_file_label
 import com.yet1other.bit.resources.home_preview_file_label_caption
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /** A file in one line: "trail-map.pdf", or "trail-map.pdf · Water point" with a [caption]. */
@@ -21,7 +20,3 @@ internal fun fileSpoken(name: String, caption: String): String =
     } else {
         stringResource(Res.string.home_preview_file_label_caption, name, caption)
     }
-
-/** As [fileText], for a notification. */
-suspend fun fileMessage(name: String, caption: String): String =
-    if (caption.isEmpty()) name else getString(Res.string.home_preview_file, name, caption)

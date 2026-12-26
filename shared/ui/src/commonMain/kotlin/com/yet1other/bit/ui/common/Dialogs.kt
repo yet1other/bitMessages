@@ -11,6 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.style.TextAlign
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.common_cancel
@@ -40,7 +41,7 @@ internal fun ConfirmDialog(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         icon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(AppTokens.Size.icon)) } },
-        title = { Text(title) },
+        title = { Text(title, textAlign = if (icon != null) TextAlign.Center else null) },
         text = if (text == null && extra == null) {
             null
         } else {

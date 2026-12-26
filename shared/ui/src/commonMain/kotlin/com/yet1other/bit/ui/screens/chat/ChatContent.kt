@@ -1,9 +1,5 @@
 package com.yet1other.bit.ui.screens.chat
 
-import com.yet1other.bit.resources.chat_message_gone
-import com.yet1other.bit.resources.common_not_saved
-import com.yet1other.bit.resources.outbox_send_again_failed
-import com.yet1other.bit.resources.outbox_send_again_too_old
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -72,8 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
@@ -82,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yet1other.bit.domain.chat.MessageKey
+import com.yet1other.bit.domain.photo.PhotoLimits
 import com.yet1other.bit.feature.chat.ChatComponent
 import com.yet1other.bit.feature.chat.ChatComponent.Dialog
 import com.yet1other.bit.feature.chat.ChatComponent.FileRequest
@@ -96,57 +93,64 @@ import com.yet1other.bit.feature.chat.ChatComponent.Selection
 import com.yet1other.bit.feature.chat.ChatComponent.SelectionAction
 import com.yet1other.bit.feature.chat.ChatComponent.Sheet
 import com.yet1other.bit.feature.chat.DayLabel
-import com.yet1other.bit.feature.chat.panel.attach.AttachPanelComponent.Item as AttachItem
 import com.yet1other.bit.feature.chat.PreviewChatComponent
+import com.yet1other.bit.feature.chat.panel.attach.AttachPanelComponent.Item as AttachItem
 import com.yet1other.bit.resources.*
+import com.yet1other.bit.resources.chat_message_gone
+import com.yet1other.bit.resources.common_not_saved
+import com.yet1other.bit.resources.outbox_send_again_failed
+import com.yet1other.bit.resources.outbox_send_again_too_old
 import com.yet1other.bit.ui.common.AppMotion
 import com.yet1other.bit.ui.common.AppPageSlot
-import com.yet1other.bit.ui.common.rememberPhotoCamera
-import com.yet1other.bit.ui.common.rememberPhotoClipboard
-import com.yet1other.bit.ui.common.rememberPhotoPicker
-import com.yet1other.bit.ui.common.rememberShare
-import com.yet1other.bit.ui.screens.chat.photos.PhotosContent
-import com.yet1other.bit.ui.screens.chat.sendfile.SendFileContent
-import com.yet1other.bit.domain.photo.PhotoLimits
 import com.yet1other.bit.ui.common.ChatWallpaper
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.FloatingBarDefaults
 import com.yet1other.bit.ui.common.LocalChatBackground
 import com.yet1other.bit.ui.common.frostedBar
+import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.common.rememberFileOpener
 import com.yet1other.bit.ui.common.rememberFilePicker
 import com.yet1other.bit.ui.common.rememberFileSaver
+import com.yet1other.bit.ui.common.rememberPhotoCamera
+import com.yet1other.bit.ui.common.rememberPhotoClipboard
+import com.yet1other.bit.ui.common.rememberPhotoPicker
+import com.yet1other.bit.ui.common.rememberShare
 import com.yet1other.bit.ui.common.systemShowsCopiedNotice
+import com.yet1other.bit.ui.screens.block.BlockPeerDialog
+import com.yet1other.bit.ui.screens.chat.component.AttachPanel
 import com.yet1other.bit.ui.screens.chat.component.BelowComposer
 import com.yet1other.bit.ui.screens.chat.component.BelowComposerState
 import com.yet1other.bit.ui.screens.chat.component.BlockedComposer
 import com.yet1other.bit.ui.screens.chat.component.ChatComposer
-import com.yet1other.bit.ui.screens.chat.component.AttachPanel
-import com.yet1other.bit.ui.screens.chat.component.EmojiPanel
+import com.yet1other.bit.ui.screens.chat.component.ChatEmpty
 import com.yet1other.bit.ui.screens.chat.component.ChatSearchBar
 import com.yet1other.bit.ui.screens.chat.component.ChatTopBar
+import com.yet1other.bit.ui.screens.chat.component.ComposerPlace
 import com.yet1other.bit.ui.screens.chat.component.DaySeparator
+import com.yet1other.bit.ui.screens.chat.component.EmojiPanel
 import com.yet1other.bit.ui.screens.chat.component.FloatingDayPill
-import com.yet1other.bit.ui.screens.chat.component.TypingBubble
 import com.yet1other.bit.ui.screens.chat.component.MessageRow
 import com.yet1other.bit.ui.screens.chat.component.NewMessagesDivider
 import com.yet1other.bit.ui.screens.chat.component.NoPeersBanner
 import com.yet1other.bit.ui.screens.chat.component.SelectionBar
 import com.yet1other.bit.ui.screens.chat.component.SystemRow
-import com.yet1other.bit.ui.common.peerNameText
-import com.yet1other.bit.ui.screens.chat.component.ChatEmpty
+import com.yet1other.bit.ui.screens.chat.component.TypingBubble
 import com.yet1other.bit.ui.screens.chat.component.chatPlace
 import com.yet1other.bit.ui.screens.chat.component.composerWords
 import com.yet1other.bit.ui.screens.chat.component.emptyWords
 import com.yet1other.bit.ui.screens.chat.component.textFailedWords
 import com.yet1other.bit.ui.screens.chat.component.voiceFailedWords
-import com.yet1other.bit.ui.screens.chat.menu.author.AuthorMenu
 import com.yet1other.bit.ui.screens.chat.dialog.clear.ClearHistoryDialog
 import com.yet1other.bit.ui.screens.chat.dialog.delete.DeleteMessagesDialog
+import com.yet1other.bit.ui.screens.chat.menu.author.AuthorMenu
 import com.yet1other.bit.ui.screens.chat.menu.chat.ChatMenu
 import com.yet1other.bit.ui.screens.chat.menu.link.LinkMenu
 import com.yet1other.bit.ui.screens.chat.menu.message.MessageMenu
+import com.yet1other.bit.ui.screens.chat.photo.LocalPhotoPictures
+import com.yet1other.bit.ui.screens.chat.photo.PhotoPictures
+import com.yet1other.bit.ui.screens.chat.photos.PhotosContent
+import com.yet1other.bit.ui.screens.chat.sendfile.SendFileContent
 import com.yet1other.bit.ui.screens.chat.sheet.attach.AttachSheet
 import com.yet1other.bit.ui.screens.chat.sheet.emoji.EmojiPickerSheet
 import com.yet1other.bit.ui.screens.chat.sheet.forward.ForwardSheet
@@ -161,8 +165,6 @@ import com.yet1other.bit.ui.screens.chat.voice.voiceHoldStart
 import com.yet1other.bit.ui.screens.chat.voice.voiceHoldTracking
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import com.yet1other.bit.ui.screens.chat.photo.LocalPhotoPictures
-import com.yet1other.bit.ui.screens.chat.photo.PhotoPictures
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -338,7 +340,8 @@ fun ChatContent(component: ChatComponent, modifier: Modifier = Modifier, showBac
                                 // An edit closes the attach section by itself, and its keyboard is on the way: the composer waits there.
                                 val editing = model.composer.editing != null
                                 remember(editing) { if (editing && panel == null && belowComposer.open) belowComposer.awaitKeyboard() }
-                                ChatComposer(
+                                // Whom the text would go to, and whether that is allowed, is not known yet.
+                                if (model.kind == null) ComposerPlace() else ChatComposer(
                                     composer = model.composer,
                                     words = words,
                                     peerName = peerName,
@@ -484,6 +487,7 @@ fun ChatContent(component: ChatComponent, modifier: Modifier = Modifier, showBac
     when (val dialog = dialogSlot.child?.instance) {
         is Dialog.DeleteMessages -> key(dialog) { DeleteMessagesDialog(dialog.component) }
         is Dialog.ClearHistory -> key(dialog) { ClearHistoryDialog(dialog.component) }
+        is Dialog.Block -> key(dialog) { BlockPeerDialog(dialog.component) }
         null -> Unit
     }
 }
@@ -503,7 +507,7 @@ private fun NoticeEffect(component: ChatComponent, hostState: SnackbarHostState)
                 if (notice !is Notice.NotSaved && notice !is Notice.ForwardFailed && notice !is Notice.DeleteFailed && notice !is Notice.SendFailed && notice !is Notice.GreetingFailed &&
                     notice !is Notice.SendAgainFailed && notice !is Notice.TooOldToSendAgain && notice !is Notice.NoPrivateChat && notice !is Notice.VoiceSendFailed && notice !is Notice.VoiceUnavailable &&
                     notice !is Notice.HoldToRecord && notice !is Notice.TooOldToEdit && notice !is Notice.MessageGone && notice !is Notice.CameraUnavailable &&
-                    notice !is Notice.NoAppForFile && notice !is Notice.FileUnreadable && notice !is Notice.FileSaved && notice !is Notice.FileNotSaved
+                    notice !is Notice.NoAppForFile && notice !is Notice.FileUnreadable && notice !is Notice.FileSaved && notice !is Notice.FileNotSaved && notice !is Notice.Blocked
                 ) return@collect
                 showing?.cancel()
             }
@@ -544,11 +548,15 @@ private fun NoticeEffect(component: ChatComponent, hostState: SnackbarHostState)
                 Notice.VoiceNotPlayable -> getString(Res.string.chat_voice_not_playable)
                 is Notice.VoiceUnavailable -> getString(notice.reason.message)
                 Notice.HoldToRecord -> getString(Res.string.chat_rec_hold_hint)
+                is Notice.Blocked -> getString(Res.string.block_done, notice.name.nickname?.let { "\u2068$it\u2069" } ?: getString(Res.string.peer_name, notice.name.code))
             }
             showing = launch {
                 if (notice is Notice.NoAppForFile) {
                     val answer = hostState.showSnackbar(message, actionLabel = getString(Res.string.chat_action_share), duration = SnackbarDuration.Long)
                     if (answer == SnackbarResult.ActionPerformed) component.onFileShareClicked(notice.key)
+                } else if (notice is Notice.Blocked) {
+                    val answer = hostState.showSnackbar(message, actionLabel = getString(Res.string.home_snackbar_undo), duration = SnackbarDuration.Long)
+                    if (answer == SnackbarResult.ActionPerformed) component.onUndoBlockClicked(notice.peer)
                 } else {
                     hostState.showSnackbar(message, duration = SnackbarDuration.Short)
                 }
@@ -728,7 +736,7 @@ private fun MessageList(
                         onLongPress = { component.onMessageLongPressed(item.key) },
                         onReply = { component.onMessageSwiped(item.key) },
                         onQuoteClick = { component.onQuoteClicked(item.key) },
-                        onReactionClick = { emoji -> component.onReactionClicked(item.key, emoji) },
+                        onReactionClick = { emoji: String -> component.onReactionClicked(item.key, emoji) }.takeIf { model.canReact },
                         onMoreReactionsClick = { component.onMoreReactionsClicked(item.key) },
                         onSendAgainClick = { component.onSendAgainClicked(item.key) },
                         onVoiceClick = { component.onVoiceClicked(item.key) },

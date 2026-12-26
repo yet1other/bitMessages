@@ -13,6 +13,7 @@ import com.yet1other.bit.domain.photo.Photo
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.bytes.toHex
 import com.yet1other.bit.data.FailingDriver
+import com.yet1other.bit.data.chat.toDomain
 import com.yet1other.bit.data.live.NoLiveChat
 import com.yet1other.bit.data.live.NoMessaging
 import com.yet1other.bit.data.saved.SavedChat
@@ -618,6 +619,24 @@ class ChatHistoryTest {
 
         delete(2, 3)
         assertEquals("a.pdf", daos.chats.chatSummaries().first().single().last_file)
+    }
+
+    /** A notification marks read up to this key, so it must be of the very message whose text it shows. */
+    @Test
+    fun theChatRowHasTheKeyOfTheMessageItShows() = chat {
+        suspend fun last() = daos.chats.chatSummaries().first().single().toDomain(emptySet()).lastMessage?.let { it.key to it.text }
+        theirs(1, at = 10, body = "newest by time")
+        assertEquals(key(1) to "newest by time", last())
+        theirs(2, at = 5, body = "came last")
+        assertEquals(key(1) to "newest by time", last())
+        theirs(3, at = 10, body = "same time, sent later")
+        assertEquals(key(3) to "same time, sent later", last())
+        assertEquals(key(3), open(history()).now.entries.last().key, "the last one in the chat too")
+
+        delete(1, 3)
+        assertEquals(key(2) to "came last", last())
+        delete(2)
+        assertNull(last())
     }
 
     @Test

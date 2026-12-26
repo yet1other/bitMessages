@@ -151,7 +151,7 @@ SELECT chat_id FROM chat WHERE kind = 'LIVE';
 chatSummaries:
 SELECT c.chat_id, c.peer_id, c.last_activity, c.pinned, c.archived, c.muted,
        (SELECT count(*) FROM private_message u WHERE u.chat_id = c.chat_id AND u.unread = 1) AS unread,
-       m.body AS last_body, m.sender IS NULL AS last_mine, m.status AS last_status, m.sort_key AS last_at,
+       m.message_id AS last_id, m.body AS last_body, m.sender IS NULL AS last_mine, m.status AS last_status, m.sort_key AS last_at,
        lm.mime AS last_media_mime, lm.codec AS last_media_codec, lm.duration_ms AS last_voice_ms,
        EXISTS (SELECT 1 FROM media_photo lp WHERE lp.message_id = m.message_id) AS last_photo,
        lf.name AS last_file,

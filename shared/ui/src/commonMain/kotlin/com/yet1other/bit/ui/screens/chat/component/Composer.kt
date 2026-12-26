@@ -1,7 +1,5 @@
 package com.yet1other.bit.ui.screens.chat.component
 
-import com.yet1other.bit.domain.chat.MessageKey
-import com.yet1other.bit.resources.saved_composer_hint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,11 +39,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,17 +61,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yet1other.bit.domain.chat.MessageKey
 import com.yet1other.bit.feature.chat.ChatComponent.Body
 import com.yet1other.bit.feature.chat.ChatComponent.Composer
 import com.yet1other.bit.feature.chat.ChatComponent.Counter
@@ -82,12 +82,14 @@ import com.yet1other.bit.feature.chat.ChatComponent.Editing
 import com.yet1other.bit.feature.chat.ChatComponent.Quote
 import com.yet1other.bit.feature.chat.ChatComponent.Voice
 import com.yet1other.bit.resources.*
+import com.yet1other.bit.resources.saved_composer_hint
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.CircleIconButtonStyle
 import com.yet1other.bit.ui.common.FloatingBarDefaults
 import com.yet1other.bit.ui.common.FloatingComposerBar
 import com.yet1other.bit.ui.common.FloatingComposerField
 import com.yet1other.bit.ui.common.FloatingComposerSurface
+import com.yet1other.bit.ui.common.TextBesideButton
 import com.yet1other.bit.ui.common.rememberAppMotion
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
@@ -532,7 +534,13 @@ internal fun ByteCounter(counter: Counter, tooLong: String, hint: String? = null
     }
 }
 
-/** "You blocked Sam": in place of the composer, with Unblock (tonal, small). */
+/** The room of the composer, empty: before the chat's header is known. */
+@Composable
+internal fun ComposerPlace() {
+    FloatingComposerBar(windowInsets = WindowInsets(0)) { Spacer(Modifier.height(AppTokens.Size.composerField)) }
+}
+
+/** "You blocked Sam": in place of the composer, with Unblock (tonal, small); Unblock is under the text where it leaves no room for it. */
 @Composable
 internal fun BlockedComposer(peerName: String, onUnblockClick: () -> Unit, modifier: Modifier = Modifier) {
     FloatingComposerBar(modifier = modifier) {
@@ -541,26 +549,24 @@ internal fun BlockedComposer(peerName: String, onUnblockClick: () -> Unit, modif
                 painterResource(Res.drawable.ic_block),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(AppTokens.Size.icon).align(Alignment.Top),
+                modifier = Modifier.size(AppTokens.Size.icon),
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(stringResource(Res.string.chat_blocked_title, peerName), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(Res.string.chat_blocked_body, peerName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalButton(
-                onClick = onUnblockClick,
-                contentPadding = ButtonDefaults.SmallContentPadding,
-            ) {
-                Text(stringResource(Res.string.chat_unblock))
+            // The text is as far from the icon as the icon is from the edge of the bar.
+            TextBesideButton(minTextWidth = 170.dp, Modifier.padding(start = 4.dp).weight(1f)) {
+                Column(
+                    modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(stringResource(Res.string.chat_blocked_title, peerName), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(Res.string.chat_blocked_body, peerName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(onClick = onUnblockClick, contentPadding = ButtonDefaults.SmallContentPadding) {
+                    Text(stringResource(Res.string.chat_unblock))
+                }
             }
         }
     }

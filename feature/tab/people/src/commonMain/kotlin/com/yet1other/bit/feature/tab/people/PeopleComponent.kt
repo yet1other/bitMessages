@@ -71,13 +71,16 @@ interface PeopleComponent {
         val favorite: Boolean,
     )
 
-    /** "Nearby", "Via 2 hops", "Seen 14:32"; the avatar has the radar badge unless [Seen]. */
+    /** "Nearby", "Via 2 hops", "Seen 14:32"; the avatar has the radar badge unless [Seen] or [Blocked]. */
     sealed interface Reach {
         data object Nearby : Reach
         data class ViaHops(val hops: Int) : Reach
 
         /** Not reachable now. [at] is null when the time is not known ("Not nearby"). */
         data class Seen(val at: Time?) : Reach
+
+        /** "Blocked": never said to be nearby. */
+        data object Blocked : Reach
     }
 
     /** The clock today, the weekday this week, else the date. */

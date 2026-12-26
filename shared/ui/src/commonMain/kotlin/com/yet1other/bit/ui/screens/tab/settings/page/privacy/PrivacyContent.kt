@@ -45,13 +45,13 @@ import com.yet1other.bit.ui.screens.tab.settings.component.SettingsPage
 import com.yet1other.bit.ui.screens.tab.settings.component.SettingsRowIcon
 import com.yet1other.bit.ui.screens.tab.settings.component.SettingsRowMinHeight
 import com.yet1other.bit.ui.screens.tab.settings.component.settingsDate
-import com.yet1other.bit.ui.screens.tab.settings.page.privacy.dialog.blocked.BlockedPeersDialog
+import com.yet1other.bit.ui.screens.tab.settings.page.privacy.sheet.blocked.BlockedPeersSheet
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * C10 Privacy and security: Read receipts and Typing indicator (switches) and Blocked peers (opens the list dialog;
+ * C10 Privacy and security: Read receipts and Typing indicator (switches) and Blocked peers (opens the list sheet;
  * left out while [PrivacyComponent.Model.blocked] is null), then Verified peers, each opening its profile, then the
  * Emergency wipe group with "Also erase Saved messages" and its note (C16).
  * [showBack]: false when the page sits beside the settings list.
@@ -89,7 +89,7 @@ internal fun PrivacyContent(component: PrivacyComponent, modifier: Modifier = Mo
                 supportingContent = { Text(stringResource(Res.string.settings_typing_indicator_summary)) },
             ) { Text(stringResource(Res.string.settings_typing_indicator)) }
             if (blocked != null) {
-                // Opens a dialog, so no chevron.
+                // Opens a sheet, so no chevron.
                 GroupedListItem(
                     index = 2,
                     count = count,
@@ -151,10 +151,10 @@ internal fun PrivacyContent(component: PrivacyComponent, modifier: Modifier = Mo
         SettingsNote(painterResource(Res.drawable.ic_info), stringResource(Res.string.saved_wipe_note))
     }
 
-    val dialogSlot by component.dialogSlot.subscribeAsState()
-    dialogSlot.child?.instance?.let { dialog ->
-        when (dialog) {
-            is PrivacyComponent.Dialog.Blocked -> BlockedPeersDialog(dialog.component)
+    val sheetSlot by component.sheetSlot.subscribeAsState()
+    sheetSlot.child?.instance?.let { sheet ->
+        when (sheet) {
+            is PrivacyComponent.Sheet.Blocked -> BlockedPeersSheet(sheet.component)
         }
     }
 }

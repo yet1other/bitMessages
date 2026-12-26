@@ -63,14 +63,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler([.list])
     }
 
-    /// A tap on a message notification, also the one that started the app: opens its chat.
+    /// A tap on a message notification, also the one that started the app, opens its chat. "Reply" and "Mark as read" work with no
+    /// screen, and iOS gets its answer when they are stored: it may suspend the app right after it.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let link = response.notification.request.content.userInfo["link"] as? String {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else {
+            app.answerNotification(response: response, done: completionHandler)
+            return
+        }
+        if let link = response.notification.request.content.userInfo["link"] as? String {
             app.openLink(url: link)
         }
         completionHandler()

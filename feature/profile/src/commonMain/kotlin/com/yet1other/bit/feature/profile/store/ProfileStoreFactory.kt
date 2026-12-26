@@ -7,6 +7,7 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.chat.ChatRepository
+import com.yet1other.bit.domain.peer.BlockRepository
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 
@@ -14,9 +15,10 @@ import kotlinx.coroutines.launch
 internal class ProfileStoreFactory(
     private val storeFactory: StoreFactory,
     private val chats: ChatRepository,
+    private val blocks: BlockRepository,
 ) {
     fun create(chat: ChatId): ProfileStore =
-        object : ProfileStore, Store<Nothing, ProfileStore.State, Nothing> by storeFactory.create(
+        object : ProfileStore, Store<ProfileStore.Intent, ProfileStore.State, ProfileStore.Label> by storeFactory.create(
             name = "ProfileStore",
             initialState = ProfileStore.State(),
             bootstrapper = SimpleBootstrapper(ProfileStore.Action.Observe),
@@ -25,12 +27,21 @@ internal class ProfileStoreFactory(
         ) {}
 
     private inner class ExecutorImpl(private val chat: ChatId) :
-        CoroutineExecutor<Nothing, ProfileStore.Action, ProfileStore.State, ProfileStore.Msg, Nothing>() {
+        CoroutineExecutor<ProfileStore.Intent, ProfileStore.Action, ProfileStore.State, ProfileStore.Msg, ProfileStore.Label>() {
 
         override fun executeAction(action: ProfileStore.Action) {
             when (action) {
                 ProfileStore.Action.Observe -> scope.launch {
                     chats.chat(chat).collect { dispatch(ProfileStore.Msg.HeaderLoaded(it)) }
+                }
+            }
+        }
+
+        override fun executeIntent(intent: ProfileStore.Intent) {
+            when (intent) {
+                ProfileStore.Intent.Unblock -> {
+                    val peer = state().header?.peer?.takeIf { it.blocked } ?: return
+                    scope.launch { if (!blocks.unblock(peer.id)) publish(ProfileStore.Label.NotSaved) }
                 }
             }
         }

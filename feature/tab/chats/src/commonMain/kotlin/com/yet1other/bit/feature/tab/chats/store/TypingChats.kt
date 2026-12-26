@@ -24,4 +24,5 @@ internal fun ChatRepository.typingIn(nearby: Flow<Set<ChatId>>): Flow<Set<ChatId
         }
     }.distinctUntilChanged()
 
-internal fun List<ChatSummary>.nearbyIds(): Set<ChatId> = filter { it.nearby }.mapTo(mutableSetOf()) { it.id }
+/** A blocked peer is not shown as nearby (ADR-060). */
+internal fun List<ChatSummary>.nearbyIds(): Set<ChatId> = filter { it.nearby && it.peer?.blocked != true }.mapTo(mutableSetOf()) { it.id }

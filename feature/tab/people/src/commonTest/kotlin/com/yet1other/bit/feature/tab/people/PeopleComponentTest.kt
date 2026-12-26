@@ -164,10 +164,12 @@ class PeopleComponentTest {
     }
 
     @Test
-    fun aBlockedPersonIsNotShown() {
-        show(person(1, "Ana", nearby = true, blocked = true), person(2, "Nino", blocked = true))
+    fun aBlockedPersonLeavesTheAreaAtOnceAndSaysBlocked() {
+        show(person(1, "Ana", nearby = true), person(2, "Nino", nearby = true))
+        show(person(1, "Ana", nearby = true, blocked = true), person(2, "Nino", nearby = true))
 
-        assertTrue(people.model.value.empty)
+        assertEquals(listOf(SectionKind.InArea to listOf(2L), SectionKind.RecentlySeen to listOf(1L)), sections())
+        assertEquals<PeopleComponent.Reach>(PeopleComponent.Reach.Blocked, people.model.value.sections.last().people.single().reach)
     }
 
     @Test

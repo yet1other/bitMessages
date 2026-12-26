@@ -89,8 +89,8 @@
     <string name="settings_blocked_since">Заблокирован %1$s</string>
     <string name="settings_unblock">Разблокировать</string>
     <string name="settings_unblock_label">Разблокировать: %1$s</string>
+    <string name="settings_unblocked">Разблокировано: %1$s</string>
     <string name="settings_blocked_empty">Заблокированных нет.</string>
-    <string name="settings_done">Готово</string>
 
     <!-- Notifications -->
     <string name="settings_notif_allow">Разрешить уведомления</string>

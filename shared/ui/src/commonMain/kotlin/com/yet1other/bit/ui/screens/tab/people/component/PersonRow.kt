@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +30,7 @@ import com.yet1other.bit.resources.ic_star_filled
 import com.yet1other.bit.resources.ic_verified
 import com.yet1other.bit.resources.people_favorite
 import com.yet1other.bit.resources.people_seen
+import com.yet1other.bit.resources.profile_trust_blocked
 import com.yet1other.bit.resources.reach_nearby
 import com.yet1other.bit.resources.reach_not_nearby
 import com.yet1other.bit.ui.common.AvatarBadge
@@ -107,7 +109,8 @@ internal fun PersonAvatar(person: PeopleComponent.Person, ringColor: Color = Mat
         avatar = person.avatar,
         initial = person.initial,
         size = AvatarSize.Medium,
-        badge = if (person.reach !is PeopleComponent.Reach.Seen) {
+        modifier = if (person.reach == PeopleComponent.Reach.Blocked) Modifier.alpha(AppTokens.Opacity.disabledContent) else Modifier,
+        badge = if (person.reach !is PeopleComponent.Reach.Seen && person.reach != PeopleComponent.Reach.Blocked) {
             { AvatarBadge(icon = radar, ringColor = ringColor) }
         } else {
             null
@@ -125,13 +128,14 @@ private fun TrustIcon(icon: DrawableResource) {
     )
 }
 
-/** "Nearby", "Via 2 hops" or "Seen 14:32". */
+/** "Nearby", "Via 2 hops", "Seen 14:32" or "Blocked". */
 @Composable
 internal fun PeopleComponent.Reach.text(): String = when (this) {
     PeopleComponent.Reach.Nearby -> stringResource(Res.string.reach_nearby)
     is PeopleComponent.Reach.ViaHops -> pluralStringResource(Res.plurals.home_row_hops, hops, hops)
     is PeopleComponent.Reach.Seen -> at?.let { stringResource(Res.string.people_seen, it.text()) }
         ?: stringResource(Res.string.reach_not_nearby)
+    PeopleComponent.Reach.Blocked -> stringResource(Res.string.profile_trust_blocked)
 }
 
 @Composable

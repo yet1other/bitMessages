@@ -14,6 +14,13 @@ import com.yet1other.bit.domain.chat.ChatSummary
 import com.yet1other.bit.domain.chat.DeleteMessagesResult
 import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.chat.SetReactionsResult
+import com.yet1other.bit.domain.peer.Avatar
+import com.yet1other.bit.domain.peer.BlockRepository
+import com.yet1other.bit.domain.peer.BlockedPeer
+import com.yet1other.bit.domain.peer.Peer
+import com.yet1other.bit.domain.peer.PeerId
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import com.yet1other.bit.feature.profile.store.ProfileStoreFactory
@@ -22,14 +29,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,7 +47,7 @@ class ProfileComponentTest {
 
     private val repository = object : ChatRepository {
         override fun chats(): Flow<List<ChatSummary>> = emptyFlow()
-        override fun chat(id: ChatId): Flow<ChatHeader?> = MutableStateFlow(ChatHeader(id, ChatKind.Private("7C41"), nearby = true))
+        override fun chat(id: ChatId): Flow<ChatHeader?> = header
         override suspend fun sendText(chat: ChatId, text: String, replyTo: com.yet1other.bit.domain.chat.MessageKey?): SendResult = SendResult.Committed
         override suspend fun setReactions(chat: ChatId, key: com.yet1other.bit.domain.chat.MessageKey, emoji: List<String>) = SetReactionsResult.Committed
         override suspend fun setTyping(chat: com.yet1other.bit.domain.chat.ChatId, typing: Boolean) = Unit
@@ -46,6 +56,19 @@ class ProfileComponentTest {
         override suspend fun setMuted(chats: Set<com.yet1other.bit.domain.chat.ChatId>, on: Boolean) = Unit
         override suspend fun messageDetails(chat: ChatId, key: com.yet1other.bit.domain.chat.MessageKey): com.yet1other.bit.domain.chat.MessageDetails? = null
         override suspend fun deleteMessages(chat: ChatId, keys: List<com.yet1other.bit.domain.chat.MessageKey>, forEveryone: Boolean) = DeleteMessagesResult.Committed(0)
+    }
+    private val header = MutableStateFlow<ChatHeader?>(ChatHeader(ChatId(3), ChatKind.Private("7C41"), nearby = true))
+    private var stored = true
+    private val blocks = object : BlockRepository {
+        override val blocked: Flow<List<BlockedPeer>> = emptyFlow()
+        override suspend fun block(id: PeerId): Boolean = set(id, true)
+        override suspend fun unblock(id: PeerId): Boolean = set(id, false)
+
+        private fun set(id: PeerId, on: Boolean): Boolean {
+            assertEquals(SAM.id, id)
+            if (stored) header.value = header.value?.copy(peer = SAM.copy(blocked = on))
+            return stored
+        }
     }
     private val lifecycle = LifecycleRegistry()
     private val outputs = mutableListOf<ProfileComponent.Output>()
@@ -65,7 +88,13 @@ class ProfileComponentTest {
     }
 
     private fun profile(): ProfileComponent =
-        DefaultProfileComponentFactory(ProfileStoreFactory(DefaultStoreFactory(), repository))(
+        DefaultProfileComponentFactory(
+            ProfileStoreFactory(DefaultStoreFactory(), repository, blocks),
+            blockPeer = { _, _, _, onOutput -> PreviewBlockPeerComponent { output ->
+                if (output == BlockPeerComponent.Output.Blocked) header.value = header.value?.copy(peer = SAM.copy(blocked = true))
+                onOutput(if (stored) output else BlockPeerComponent.Output.NotSaved)
+            } },
+        )(
             DefaultComponentContext(lifecycle),
             ChatId(3),
         ) { outputs += it }
@@ -95,6 +124,47 @@ class ProfileComponentTest {
         assertNull(profile.menuSlot.value.child)
     }
 
+    private fun ProfileComponent.dialog() = (dialogSlot.value.child?.instance as? ProfileComponent.Dialog.Block)?.component
+
+    @Test
+    fun blockAsksFirstAndUnblockIsAtOnce() {
+        header.value = header.value?.copy(peer = SAM)
+        val profile = profile()
+
+        profile.onBlockClicked()
+        assertNotNull(profile.dialog()).onCancelClicked()
+        assertNull(profile.dialog())
+        assertEquals(ProfileComponent.BlockRow.Block, profile.model.value.block)
+
+        profile.onBlockClicked()
+        assertNotNull(profile.dialog()).onBlockClicked()
+        assertNull(profile.dialog())
+        assertEquals(ProfileComponent.BlockRow.Unblock, profile.model.value.block)
+        assertEquals(ProfileComponent.Reach.OutOfRange(lastSeen = null), profile.model.value.reach)
+
+        profile.onBlockClicked()
+        assertNull(profile.dialog())
+        assertEquals(ProfileComponent.BlockRow.Block, profile.model.value.block)
+    }
+
+    @Test
+    fun itSaysWhenAnUnblockOrABlockWasNotStored() = runTest(UnconfinedTestDispatcher()) {
+        header.value = header.value?.copy(peer = SAM)
+        stored = false
+        val profile = profile()
+        var said = 0
+        backgroundScope.launch { profile.notSaved.collect { said++ } }
+
+        profile.onBlockClicked()
+        assertNotNull(profile.dialog()).onBlockClicked()
+        assertNull(profile.dialog())
+        assertEquals(1, said)
+
+        header.value = header.value?.copy(peer = SAM.copy(blocked = true))
+        profile.onBlockClicked()
+        assertEquals(2, said)
+    }
+
     @Test
     fun thePreviewWalksTheMutualScan() {
         val profile = PreviewProfileComponent(state = PreviewProfileComponent.State.Favorite, onOutput = { outputs += it })
@@ -118,5 +188,12 @@ class ProfileComponentTest {
         assertNull(profile.dialogSlot.value.child)
         assertEquals(ProfileComponent.Trust.Blocked, profile.model.value.trust)
         assertEquals(ProfileComponent.BlockRow.Unblock, profile.model.value.block)
+    }
+
+    private companion object {
+        val SAM = Peer(
+            PeerId(0x7C41_0000_0000_0001), "Sam", Avatar.Shape(index = 3, color = 9),
+            verified = false, favorite = false, blocked = false, lastSeen = null, known = true,
+        )
     }
 }

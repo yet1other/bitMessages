@@ -10,6 +10,7 @@ import com.yet1other.bit.domain.device.NotificationPermission
 import com.yet1other.bit.domain.identity.IdentityRepository
 import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.domain.peer.Avatar
+import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.settings.NotificationSettingsRepository
 import com.yet1other.bit.domain.settings.SettingsRepository
 import com.yet1other.bit.domain.storage.storing
@@ -23,6 +24,7 @@ internal class SettingsStoreFactory(
     private val settings: SettingsRepository,
     private val notifications: NotificationSettingsRepository,
     private val access: NotificationAccess,
+    private val blocks: BlockRepository,
 ) {
     fun create(): SettingsStore =
         object : SettingsStore, Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> by storeFactory.create(
@@ -47,6 +49,7 @@ internal class SettingsStoreFactory(
                     scope.launch { settings.theme.collect { dispatch(SettingsStore.Msg.ThemeLoaded(it)) } }
                     scope.launch { settings.readReceipts.collect { dispatch(SettingsStore.Msg.ReadReceiptsLoaded(it)) } }
                     scope.launch { settings.liveHistory.collect { dispatch(SettingsStore.Msg.LiveHistoryLoaded(it)) } }
+                    scope.launch { blocks.blocked.collect { dispatch(SettingsStore.Msg.BlockedLoaded(it.size)) } }
                     scope.launch {
                         access.permission.collect {
                             dispatch(SettingsStore.Msg.NotificationPermissionRead(it == NotificationPermission.Granted))
@@ -91,6 +94,7 @@ internal class SettingsStoreFactory(
                 is SettingsStore.Msg.NotificationPermissionRead -> copy(notificationsAllowed = msg.allowed)
                 is SettingsStore.Msg.NotifyMessagesLoaded -> copy(notifyMessages = msg.on)
                 is SettingsStore.Msg.TextOnLockScreenLoaded -> copy(textOnLockScreen = msg.on)
+                is SettingsStore.Msg.BlockedLoaded -> copy(blocked = msg.count)
                 SettingsStore.Msg.FingerprintToggled -> copy(fingerprintOpen = !fingerprintOpen)
             }
     }

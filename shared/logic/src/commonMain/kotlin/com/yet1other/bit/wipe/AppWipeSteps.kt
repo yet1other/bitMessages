@@ -98,5 +98,5 @@ internal interface PlatformWipe {
     fun deleteFiles()
 
     /** Notifications; Android: dynamic shortcuts. */
-    fun clearSystemTraces()
+    suspend fun clearSystemTraces()
 }
