@@ -32,9 +32,10 @@ opened the app. A messenger that relays for others has to keep running without b
 - **A setting of its own**, `backgroundMesh`, in the `setting` table; no migration. `meshOn` keeps its meaning (the mesh at all) and still has no switch.
 - **Off:** while the app is on screen the mesh runs as before, with the service and its notification. When the app has been out of sight for 30 s the
   mesh is stopped with `MeshRuntime.stop`: links are closed properly, so others see at once that this phone is gone, and what waits stays in the
-  Outbox. Only then the service stops and its notification goes: without it Android freezes the process and the 30 s would never end. A picker or the camera over the app is shorter than that. When the app is opened the mesh starts again.
+  Outbox. Only then the service stops and its notification goes: without it Android freezes the process and the 30 s would never end. A wake lock of at most 40 s holds the processor until then: a phone that is locked and put away sleeps, and the wait would sleep with it. A picker or the camera over the app is shorter than that. When the app is opened the mesh starts again.
 - **No start by the system** while it is off: `MeshSystemStart` says no after a kill, a reboot and an update.
 - **On** again, in the settings: the service starts at once, since the app is on screen.
+- **Android 10 and 11 with location off:** a mesh that was stopped does not start again until location is on; the app asks for it on the screen. One that runs goes on.
 - **"Turn off in background" tapped while the app has been away** for more than 30 s stops the mesh and the service at once.
 - An iPhone that is only the peripheral of a link cannot say goodbye: the other phone notices after up to 45 s (open, with ADR-059).
 - Relaying for others stops with it.
