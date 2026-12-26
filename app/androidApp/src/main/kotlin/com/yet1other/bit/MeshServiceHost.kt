@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -49,15 +50,22 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     )
 
     private val follower = MeshServiceFollower(scope, controller) {
-        combine(app.graph.meshRuntime.mode, radioState.startedActivities, app.bluetooth.permission) { mode, started, permission ->
+        combine(app.graph.meshRuntime.mode, radioState.startedActivities, app.bluetooth.permission, comingUp()) { mode, started, permission, comingUp ->
             MeshServiceFollower.Inputs(
-                meshRunning = mode == RuntimeMode.Foreground,
+                mode = mode,
                 inForeground = started > 0,
                 // LocationOff (Android 10 and 11): the permission is granted, only scans have to wait.
                 permitted = permission == BluetoothPermission.Granted || permission == BluetoothPermission.LocationOff,
+                comingUp = comingUp,
             )
         }
     }
+
+    /** Until the setting is read it counts as on: the first answer must not wait for the database. */
+    private fun comingUp() = combine(
+        app.graph.identityRepository.state,
+        app.graph.settingsRepository.meshOn.onStart { emit(true) }.catch { emit(false) },
+    ) { identity, on -> on && (identity is IdentityState.Loading || identity is IdentityState.Ready) }
 
     private val systemStart = MeshSystemStart(
         unlocked = { app.getSystemService(UserManager::class.java).isUserUnlocked },
@@ -112,6 +120,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     }
 
     fun activityStopped(recreating: Boolean) {
+        if (!recreating && radioState.startedActivities.value == 1) follower.leaves()
         radioState.activityStopped(recreating)
     }
 

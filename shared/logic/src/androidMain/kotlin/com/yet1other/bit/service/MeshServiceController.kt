@@ -6,7 +6,7 @@ import com.yet1other.bit.common.Log
  * Decides when the Android foreground service of the mesh runs (architecture §7.3). The service only holds the
  * process: it owns neither the mesh nor the graph.
  *
- * It starts when the mesh runs, the app is in the foreground and the Bluetooth permissions are granted (Android 14
+ * It starts when the mesh starts or runs, the app is in the foreground and the Bluetooth permissions are granted (Android 14
  * refuses a `connectedDevice` service without them), and stops only when the mesh stops. A start the system refuses
  * is tried again the next time the app comes to the foreground, not before.
  *
