@@ -1,7 +1,7 @@
 # ADR-061: Groups: the group key in detail, and up to 50 members
 
-Status: **Draft** 2026-12-26. The group key of [ADR-012](012-group-keys.md) stays (developer, 2026-12-26); this fills in what it left open and corrects
-three points. Replaces the number of [ADR-024](024-group-size.md) if the developer agrees to 50.
+Status: Accepted 2026-12-26 (developer: the group key stays, 50 members if the simulation carries them). The group key of [ADR-012](012-group-keys.md) stays (developer, 2026-12-26); this fills in what it left open and corrects
+three points. Replaces the number of [ADR-024](024-group-size.md).
 
 ## Context
 
@@ -72,7 +72,7 @@ then deleted.
 |---|---|---|
 | 16 | about 2 packets/s while people write | small for a camp or a hike |
 | 32 | about 3 | the safe step |
-| **50 (recommended)** | about 5; a new epoch is 49 directed messages, up to a minute when nobody has a session yet | needs the simulation |
+| **50 (chosen)** | about 5; a new epoch is 49 directed messages, up to a minute when nobody has a session yet | needs the simulation |
 | 100 and more | 10, the whole share of broadcasts of one neighbor | only without "delivered to N", as a channel; not now |
 
 ## Consequences
