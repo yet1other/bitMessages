@@ -126,6 +126,10 @@ class SimNode(
     private val messageRows = wrapMessages(daos.messages)
     private val random = Random(seed)
     private val bytes = RandomBytes { random.nextBytes(it) }
+
+    /** The link manager draws from its own source: what the radio draws more or less must not move the seeds of everything above it. */
+    private val linkRandom = Random(seed xor 0x4C494E4B)
+    private val linkBytes = RandomBytes { linkRandom.nextBytes(it) }
     private val clock = MonotonicClock { test.testScheduler.currentTime }
 
     /** Moves this phone's wall clock, as the user or the network can; negative is back in time. */
@@ -202,7 +206,7 @@ class SimNode(
             verifiedRows = daos.verified,
             settings = daos.settings,
             linkManagers = LinkManagerFactory { self, s ->
-                wrapLinks(DefaultLinkManager(claimedPeerId ?: self, radioNow, s, clock, bytes)).also { links = it }
+                wrapLinks(DefaultLinkManager(claimedPeerId ?: self, radioNow, s, clock, linkBytes)).also { links = it }
             },
             routers = SimRouters(),
             sessions = SimSessions(),

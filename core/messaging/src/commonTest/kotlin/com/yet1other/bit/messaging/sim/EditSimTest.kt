@@ -134,9 +134,12 @@ class EditSimTest {
         awaitUntil("all is closed") { p.a.texts(p.atA) == listOf("new*") && p.a.runtime.diagnostics().openDeliveries == 0 }
     }
 
+    /** The one that goes may arrive twice, as after a lost ack or in a new session: B acks a copy and changes nothing (ADR-048 §4). */
     @Test
-    fun aNewerEditTakesTheOneBeforeOutOfDelivery() = runTest(timeout = 10.minutes) {
-        val p = two(818)
+    fun aNewerEditTakesTheOneBeforeOutOfDelivery() = runTest(timeout = 10.minutes) { newerEdit(815) }
+
+    private suspend fun TestScope.newerEdit(seed: Long) {
+        val p = two(seed)
         val id = p.a.send(p.atA, "old")
         awaitUntil("delivered") { p.a.sentStatus()["old"] == "DELIVERED" }
         p.air.setInRange("A", "B", false)
@@ -149,8 +152,14 @@ class EditSimTest {
         assertEquals(1, p.a.runtime.diagnostics().openDeliveries)
 
         p.air.setInRange("A", "B", true)
-        awaitUntil("both") { p.texts() == (listOf("new*") and listOf("new*")) }
-        assertEquals(1, p.editsAtB)
+        awaitUntil("both", stepMs = 20) {
+            assertTrue(p.b.texts(p.atB).single() in listOf("old", "new*"), "the one before is never shown")
+            p.texts() == (listOf("new*") and listOf("new*"))
+        }
+        advanceTimeBy(1.minutes)
+        assertEquals(listOf("new*") and listOf("new*"), p.texts())
+        assertEquals(1, p.b.runtime.diagnostics().inbox.editsApplied)
+        assertEquals(0, p.a.runtime.diagnostics().openDeliveries)
     }
 
     /** The Delivered that releases the first edit is stored, and delivery has not heard of that edit yet: the second one closes it now. */
