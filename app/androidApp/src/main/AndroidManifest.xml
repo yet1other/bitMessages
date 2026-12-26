@@ -27,10 +27,15 @@
 
     <!-- Voice messages: the recorder asks for it the first time the mic is held. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The QR scanner of verification, asked for when it opens. Declared, it is also needed to open the camera app from a chat. -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <!-- RECORD_AUDIO would make a microphone required; phones without one still get the app. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The same for CAMERA: without one, others scan this phone's code. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <!-- Architecture §6.5: nothing of the app goes into backups or to a new phone. API 29-30 read
          allowBackup and fullBackupContent, API 31+ the extraction rules. -->

@@ -76,6 +76,7 @@ import com.yet1other.bit.resources.ic_outbox
 import com.yet1other.bit.resources.ic_push_pin
 import com.yet1other.bit.resources.ic_radar
 import com.yet1other.bit.resources.ic_status_sending
+import com.yet1other.bit.resources.ic_verified
 import com.yet1other.bit.resources.profile_trust_blocked
 import com.yet1other.bit.resources.reach_nearby
 import com.yet1other.bit.resources.reach_not_nearby
@@ -325,6 +326,7 @@ internal fun NameLine(row: ChatsComponent.Row) {
         }
     }
     val icons: @Composable () -> Unit = {
+        if (row.verified) RowIcon(Res.drawable.ic_verified)
         if (row.kind == ChatKind.Group) RowIcon(Res.drawable.ic_group)
         if (row.muted) RowIcon(Res.drawable.ic_notifications_off)
     }
@@ -515,7 +517,7 @@ private fun ChatsComponent.Row.title(): String =
 @Composable
 private fun chatRowLabel(row: ChatsComponent.Row, showUnread: Boolean): String {
     val name = buildList {
-        add(row.peer?.takeIf { it.nickname != null }?.let { peerNameSpoken(it) } ?: row.title())
+        add(row.peer?.takeIf { it.nickname != null }?.let { peerNameSpoken(it, row.verified) } ?: row.title())
         if (row.kind == ChatKind.Group) add(stringResource(Res.string.home_row_group))
         if (row.pinned) add(stringResource(Res.string.home_row_pinned))
         if (row.muted) add(stringResource(Res.string.home_row_muted))

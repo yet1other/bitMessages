@@ -8,6 +8,9 @@ import com.arkivanov.decompose.router.panels.PanelsNavigation
 import com.arkivanov.decompose.router.panels.childPanels
 import com.arkivanov.decompose.router.panels.setMode
 import com.arkivanov.decompose.value.Value
+import com.arkivanov.essenty.statekeeper.SerializableContainer
+import com.yet1other.bit.domain.chat.ChatId
+import com.yet1other.bit.feature.profile.ProfileComponent
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Details
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Extra
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
@@ -22,6 +25,7 @@ import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsCo
 import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
 import dev.zacsweers.metro.Inject
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 
 internal class DefaultSettingsPanelComponent(
@@ -35,6 +39,7 @@ internal class DefaultSettingsPanelComponent(
     private val about: AboutComponent.Factory,
     private val licenses: LicensesComponent.Factory,
     private val backgrounds: ChatBackgroundsComponent.Factory,
+    private val profile: ProfileComponent.Factory,
     private val onOutput: (SettingsPanelComponent.Output) -> Unit,
 ) : SettingsPanelComponent, ComponentContext by componentContext {
 
@@ -44,8 +49,9 @@ internal class DefaultSettingsPanelComponent(
     override val panels: Value<ChildPanels<*, SettingsComponent, *, Details, *, Extra>> =
         childPanels(
             source = navigation,
-            serializers = Triple(Unit.serializer(), Page.serializer(), ExtraConfig.serializer()),
             initialPanels = { Panels(main = Unit) },
+            savePanels = { SerializableContainer(it, panelsSerializer) },
+            restorePanels = ::restore,
             handleBackButton = true,
             mainFactory = { _, context -> settings(context, ::onSettingsOutput) },
             detailsFactory = { page, context ->
@@ -89,6 +95,7 @@ internal class DefaultSettingsPanelComponent(
                             }
                         },
                     )
+                    is ExtraConfig.Profile -> Extra.Profile(profile(context, ChatId(config.chatId), ::onProfileOutput))
                 }
             },
         )
@@ -100,11 +107,18 @@ internal class DefaultSettingsPanelComponent(
         }
     }
 
-    /** No verified peers are listed before M5, so OpenProfile does not come yet. */
     private fun onPrivacyOutput(output: PrivacyComponent.Output) {
         when (output) {
             PrivacyComponent.Output.Back -> onBackClicked()
-            is PrivacyComponent.Output.OpenProfile -> Unit
+            is PrivacyComponent.Output.OpenProfile ->
+                navigate { it.copy(details = Page.Privacy, extra = ExtraConfig.Profile(output.chat.value)) }
+        }
+    }
+
+    private fun onProfileOutput(output: ProfileComponent.Output) {
+        when (output) {
+            ProfileComponent.Output.Back -> onBackClicked()
+            is ProfileComponent.Output.OpenChat -> onOutput(SettingsPanelComponent.Output.OpenChat(output.chat))
         }
     }
 
@@ -133,8 +147,29 @@ internal class DefaultSettingsPanelComponent(
         navigation.navigate(transform) { _, _ -> }
     }
 
+    /** A state saved by an older version named its extra page in another way: then the list opens. */
+    private fun restore(saved: SerializableContainer): Panels<Unit, Page, ExtraConfig>? =
+        try {
+            saved.consume(panelsSerializer)
+        } catch (_: SerializationException) {
+            null
+        }
+
     @Serializable
-    private enum class ExtraConfig { Licenses, Backgrounds }
+    private sealed interface ExtraConfig {
+        @Serializable
+        data object Licenses : ExtraConfig
+
+        @Serializable
+        data object Backgrounds : ExtraConfig
+
+        @Serializable
+        data class Profile(val chatId: Long) : ExtraConfig
+    }
+
+    private companion object {
+        val panelsSerializer = Panels.serializer(Unit.serializer(), Page.serializer(), ExtraConfig.serializer())
+    }
 }
 
 @Inject
@@ -148,6 +183,7 @@ internal class DefaultSettingsPanelComponentFactory(
     private val about: AboutComponent.Factory,
     private val licenses: LicensesComponent.Factory,
     private val backgrounds: ChatBackgroundsComponent.Factory,
+    private val profile: ProfileComponent.Factory,
 ) : SettingsPanelComponent.Factory {
     override fun invoke(
         componentContext: ComponentContext,
@@ -155,6 +191,6 @@ internal class DefaultSettingsPanelComponentFactory(
     ): SettingsPanelComponent =
         DefaultSettingsPanelComponent(
             componentContext, settings, privacy, notifications, network, chatsAndMedia, appearance, about, licenses,
-            backgrounds, onOutput,
+            backgrounds, profile, onOutput,
         )
 }

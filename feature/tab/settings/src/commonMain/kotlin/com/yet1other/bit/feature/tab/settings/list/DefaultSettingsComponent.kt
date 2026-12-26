@@ -21,7 +21,7 @@ import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Output
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Page
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Sheet
 import com.yet1other.bit.feature.tab.settings.list.mapper.toModel
-import com.yet1other.bit.feature.tab.settings.list.mapper.toQrModel
+import com.yet1other.bit.feature.tab.settings.list.mapper.toQrIdentity
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStore
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStoreFactory
 import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
@@ -76,7 +76,7 @@ internal class DefaultSettingsComponent(
     private fun dialog(config: DialogConfig, context: ComponentContext): Dialog =
         when (config) {
             DialogConfig.MyQrCode -> Dialog.MyQrCode(
-                children.myQrCode(context, store.asValue().map { it.toQrModel() }, onClose = dialogNavigation::dismiss),
+                children.myQrCode(context, store.asValue().map { it.toQrIdentity() }, onClose = dialogNavigation::dismiss),
             )
             is DialogConfig.EditNickname -> Dialog.EditNickname(
                 children.editNickname(context, config.nickname, onFinished = dialogNavigation::dismiss),

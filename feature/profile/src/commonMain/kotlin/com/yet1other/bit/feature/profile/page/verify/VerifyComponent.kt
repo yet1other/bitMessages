@@ -3,22 +3,27 @@ package com.yet1other.bit.feature.profile.page.verify
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.value.Value
-import com.yet1other.bit.domain.chat.ChatId
-import com.yet1other.bit.feature.profile.page.verify.dialog.confirm.ConfirmCodeComponent
+import com.yet1other.bit.domain.peer.PeerId
+import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.feature.verify.ConfirmCodeComponent
+import com.yet1other.bit.feature.verify.PersonToVerify
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Verify a peer (Profile.dc.html scan states, Flow-verify, ADR-013): the mutual scan (Scan code / My code), the
- * camera permission, the safety number to compare, waiting for the peer with the check code, the confirm dialog on
+ * camera permission, the safety number to compare, waiting for the peer with the check code, the question on
  * the scanned phone, and the results with their actions.
  *
- * Beyond the code (M5: `VerificationService`, QR every 30 s, check code, safety number, LINK_BIND). No Default;
- * [PreviewVerifyComponent] walks the flow. "Scan any" (a QR code from Settings or People, no peer yet) is not here:
- * this page always verifies one chat's peer.
+ * "Scan any" (a QR code from Settings or People, no peer yet) is not here: this page always verifies one peer. Anybody can scan the code it
+ * shows, though, so a result can be about somebody else ([Model.peer]). A new process starts at [Step.Scan]: no old code comes back.
  */
 interface VerifyComponent {
     val model: Value<Model>
 
-    /** [Dialog.ConfirmCode] opens when the peer scanned your code. */
+    /** The verification by safety number could not be stored. */
+    val notSaved: Flow<Unit>
+
+    /** [Dialog.ConfirmCode] opens when somebody scanned your code. */
     val dialogSlot: Value<ChildSlot<*, Dialog>>
 
     /** close in the top bar ("Close"). */
@@ -27,32 +32,25 @@ interface VerifyComponent {
     /** The segmented button on [Step.Scan] and [Step.MyCode]. */
     fun onMethodSelected(method: Method)
 
-    /** "Compare safety number instead" under the camera. */
+    /** "Compare safety number instead", at [Step.Scan] in every state of the camera, and at [Step.MyCode] of a phone without one. */
     fun onCompareClicked()
 
-    /** The camera found a QR code; [text] is what it holds. */
+    /** The camera found a QR code; [text] is what it holds, unchanged. Only [Step.Scan] takes it, and only one. */
     fun onCodeScanned(text: String)
 
-    /** The answer to the system camera permission dialog. */
-    fun onCameraResult(granted: Boolean)
+    /** What the system says about the camera: at first, after its question, and again when the app comes back. */
+    fun onCameraChanged(access: CameraAccess)
 
     fun onActionClicked(action: VerifyAction)
 
     data class Model(
-        val peer: Peer,
+        /** Who the step is about. */
+        val peer: PersonToVerify,
         val step: Step,
+        /** False on a phone without a camera: no Scan code / My code, the page opens on [Step.MyCode]. */
+        val canScan: Boolean,
         /** The buttons under the step, primary first; Block in the error colour. */
         val actions: List<VerifyAction>,
-    )
-
-    /** The peer being verified: name, colour and the start of the fingerprint ("7C41 E0B2 …"). */
-    data class Peer(
-        val nickname: String?,
-        val code: String,
-        val initial: String,
-        val colorIndex: Int?,
-        /** The first 2 fingerprint groups. */
-        val fingerprintStart: List<String>,
     )
 
     sealed interface Step {
@@ -61,29 +59,67 @@ interface VerifyComponent {
 
         /**
          * Title "My QR code": your QR ("Friends scan this code to verify you.", "The code changes every 30 seconds.")
-         * and your fingerprint in 8 groups.
+         * and your fingerprint in 8 groups. [code] is null until there is one, and while nobody can see it.
          */
-        data class MyCode(val qrText: String, val fingerprint: List<String>) : Step
+        data class MyCode(val code: ShownCode?) : Step
+
+        /** Title "Compare safety number": "Compare this number with Sam. It is the same on both phones." */
+        data class Compare(val number: SafetyNumberState) : Step
 
         /**
-         * Title "Compare safety number": "Compare this number with Sam. It is the same on both phones.", 12 groups of
-         * 5 digits ("Read them aloud in turns.").
+         * "Show this code to Sam:", the check code (2 groups of 4 hex), "Waiting for Sam to confirm…". [checkCode] is null while it is
+         * computed: up to a second on a slow phone.
          */
-        data class Compare(val safetyNumber: List<String>) : Step
+        data class Waiting(val checkCode: List<String>?) : Step
 
-        /** "Show this code to Sam:", the check code (2 groups of 4 hex), "Waiting for Sam to confirm…". */
-        data class Waiting(val checkCode: List<String>) : Step
+        /** [other]: whose code it was, for [VerifyResult.OtherPerson]. */
+        data class Result(
+            val result: VerifyResult,
+            val other: PeerName? = null,
+            /** Somebody else than the person of the page is in it, maybe with the same nickname: every name goes with its code. */
+            val withCodes: Boolean = false,
+            /** [VerifyResult.CodesDifferent]: an earlier mark is still there, the phone could not remove it. */
+            val markStays: Boolean = false,
+        ) : Step
+    }
 
-        data class Result(val result: VerifyResult) : Step
+    /** Its text is good for a minute, and once. */
+    data class ShownCode(val qrText: String, val fingerprint: List<String>) {
+        override fun toString(): String = "ShownCode(***)"
+    }
+
+    sealed interface SafetyNumberState {
+        /** Slow on purpose. */
+        data object Loading : SafetyNumberState
+
+        /** This phone never had a session with them. */
+        data object NoKeys : SafetyNumberState
+
+        /** 12 groups of 5 digits ("Read them aloud in turns."). */
+        data class Ready(val groups: List<String>) : SafetyNumberState
     }
 
     enum class Camera {
-        /** The system permission dialog is up ("Scan a friend's QR code to verify them."). */
+        /** Not known yet, or the system permission dialog is up. */
         Asking,
         Allowed,
 
         /** Refused: the camera area explains and offers the system settings (the UI opens them). */
         Refused,
+
+        /** Allowed, but it does not open: another app has it, or it is broken. Try again says [CameraAccess.Allowed]. */
+        Failed,
+    }
+
+    enum class CameraAccess {
+        Allowed,
+        Refused,
+
+        /** The phone has no camera. */
+        Missing,
+
+        /** It did not open. */
+        Failed,
     }
 
     enum class Method { ScanCode, MyCode }
@@ -103,6 +139,33 @@ interface VerifyComponent {
 
         /** error: "The codes do not match. This may not be Sam's phone." */
         Mismatch,
+
+        /** gpp_bad: the code belongs to somebody else ([Step.Result.other]). */
+        OtherPerson,
+
+        /** Not a code of this app, or of a newer version. */
+        NotACode,
+
+        /** Your own code. */
+        Yours,
+
+        /** No direct connection to their phone. */
+        NotNear,
+
+        /** The code was too old for their phone. */
+        TooOld,
+
+        /** They did not answer in a minute, or left. */
+        NoAnswer,
+
+        /** This phone could not store it. */
+        NotStored,
+
+        /** You blocked them. */
+        Blocked,
+
+        /** You answered their question, but it was over by then or could not be stored. */
+        AnswerTooLate,
     }
 
     enum class VerifyAction {
@@ -131,11 +194,11 @@ interface VerifyComponent {
         /** Message Sam. */
         data object OpenChat : Output
 
-        /** Block Sam: the profile asks to confirm. */
-        data object Block : Output
+        /** Block: the profile asks to confirm. Not always the one of the page: see [Model.peer]. */
+        data class Block(val peer: PeerId, val nickname: String?) : Output
     }
 
     fun interface Factory {
-        operator fun invoke(componentContext: ComponentContext, chat: ChatId, onOutput: (Output) -> Unit): VerifyComponent
+        operator fun invoke(componentContext: ComponentContext, peer: PeerId, onOutput: (Output) -> Unit): VerifyComponent
     }
 }

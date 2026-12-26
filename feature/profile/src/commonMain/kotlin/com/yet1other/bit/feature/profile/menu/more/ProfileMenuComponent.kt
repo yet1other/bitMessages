@@ -2,11 +2,10 @@ package com.yet1other.bit.feature.profile.menu.more
 
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.Value
-import com.yet1other.bit.domain.chat.ChatId
 
 /**
- * The profile's more-options menu (Profile.dc.html "menu-paired"): link_off "Unpair fast transfer". Only while
- * paired for fast transfer (M10). No Default.
+ * The profile's more-options menu (Profile.dc.html "menu-paired"): "Remove verification" for a verified peer, and link_off "Unpair fast
+ * transfer" (M10, only in the Preview).
  */
 interface ProfileMenuComponent {
     val model: Value<Model>
@@ -17,7 +16,7 @@ interface ProfileMenuComponent {
 
     data class Model(val items: List<ProfileMenuItem>)
 
-    enum class ProfileMenuItem { UnpairFastTransfer }
+    enum class ProfileMenuItem { RemoveVerification, UnpairFastTransfer }
 
     sealed interface Output {
         data object Dismissed : Output
@@ -26,6 +25,6 @@ interface ProfileMenuComponent {
     }
 
     fun interface Factory {
-        operator fun invoke(componentContext: ComponentContext, chat: ChatId, onOutput: (Output) -> Unit): ProfileMenuComponent
+        operator fun invoke(componentContext: ComponentContext, items: List<ProfileMenuItem>, onOutput: (Output) -> Unit): ProfileMenuComponent
     }
 }

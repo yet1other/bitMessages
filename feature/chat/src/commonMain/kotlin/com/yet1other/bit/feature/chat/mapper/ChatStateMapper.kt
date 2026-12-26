@@ -68,7 +68,7 @@ internal fun ChatStore.State.toModel(zone: TimeZone, now: Instant): Model {
             name = name,
             initial = name.initial,
             colorIndex = identityColorOf(name.code),
-            verified = header?.peer?.verified == true,
+            verified = header?.peer?.verified == true && header.peer?.blocked != true,
             favorite = header?.peer?.favorite == true,
             muted = header?.muted == true,
             avatar = header?.peer?.avatar,

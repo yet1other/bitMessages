@@ -23,8 +23,7 @@ internal fun SettingsStore.State.toModel(
     status = null,
     canShowMyQrCode = identity != null,
     rows = listOfNotNull(
-        // Verification comes with M5.
-        SettingsComponent.Row.Privacy(readReceipts = readReceipts, blocked = blocked, verified = 0),
+        SettingsComponent.Row.Privacy(readReceipts = readReceipts, blocked = blocked, verified = verified),
         // Groups (M6) and reactions do not notify yet.
         SettingsComponent.Row.Notifications(
             messages = notifyMessages && notificationsAllowed,
@@ -42,10 +41,9 @@ internal fun SettingsStore.State.toModel(
     canEmergencyWipe = true,
 )
 
-internal fun SettingsStore.State.toQrModel() = MyQrCodeComponent.Model(
+internal fun SettingsStore.State.toQrIdentity() = MyQrCodeComponent.Identity(
     nickname = identity?.nickname.orEmpty(),
     initial = avatarInitial(identity?.nickname.orEmpty()),
     avatar = identity?.avatar,
     fingerprint = identity?.keys?.fingerprint.orEmpty(),
-    qrText = identity?.keys?.qrText.orEmpty(),
 )

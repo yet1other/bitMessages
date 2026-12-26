@@ -55,14 +55,12 @@ import com.yet1other.bit.resources.ob_perm_optional
 import com.yet1other.bit.resources.ob_perm_required
 import com.yet1other.bit.resources.ob_perm_title
 import com.yet1other.bit.resources.ob_qr_body
-import com.yet1other.bit.resources.ob_qr_label
 import com.yet1other.bit.resources.ob_qr_title
 import com.yet1other.bit.resources.onboarding_avatar_note
 import com.yet1other.bit.resources.onboarding_fingerprint_label
 import com.yet1other.bit.resources.onboarding_perm_note_android
 import com.yet1other.bit.resources.settings_notifications
 import com.yet1other.bit.ui.common.FingerprintBlock
-import com.yet1other.bit.ui.common.QrTile
 import com.yet1other.bit.ui.common.isApplePlatform
 import com.yet1other.bit.ui.common.nicknameErrorText
 import com.yet1other.bit.ui.screens.avatar.AvatarButton
@@ -247,7 +245,7 @@ private fun AvatarRow(model: OnboardingComponent.Model, onAvatarClick: () -> Uni
     }
 }
 
-/** Your QR code: title, body, the QR tile and the fingerprint (title-medium mono; spelled for screen readers). */
+/** Your QR code: title, where the live code is and the fingerprint (title-medium mono; spelled for screen readers). */
 @Composable
 internal fun ColumnScope.MyQrCodeStep(model: OnboardingComponent.Model) {
     val spelled = model.fingerprint.split(' ').filter { it.isNotEmpty() }.joinToString(", ") { it.toList().joinToString(" ") }
@@ -258,7 +256,6 @@ internal fun ColumnScope.MyQrCodeStep(model: OnboardingComponent.Model) {
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    QrTile(model.qrText, stringResource(Res.string.ob_qr_label), Modifier.align(Alignment.CenterHorizontally))
     // FingerprintBlock pads 24 dp each side: 288 dp keeps the groups within the design's 240 dp.
     FingerprintBlock(
         label = stringResource(Res.string.fingerprint),

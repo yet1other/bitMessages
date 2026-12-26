@@ -7,5 +7,5 @@
 /* Asked the first time a photo from a chat is saved, or shared to Photos. */
 "NSPhotoLibraryAddUsageDescription" = "bitMessages добавляет фото в медиатеку, когда вы сохраняете его из чата.";
 
-/* Asked the first time Camera is chosen in a chat. */
-"NSCameraUsageDescription" = "bitMessages делает фото, когда вы выбираете камеру в чате.";
+/* Asked the first time Camera is chosen in a chat or the QR scanner of verification opens. */
+"NSCameraUsageDescription" = "bitMessages использует камеру, чтобы сделать фото в чате и отсканировать QR-код друга. Снимок при сканировании не сохраняется.";

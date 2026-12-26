@@ -51,6 +51,7 @@ Clean Architecture, SOLID, KISS, YAGNI. In practice:
 | `:feature:onboarding` | `feature/onboarding` | C1 onboarding |
 | `:feature:avatar` | `feature/avatar` | The avatar picker (ADR-055 §8): it only chooses; the screen that shows it keeps it in its own sheet `ChildSlot` and stores the choice |
 | `:feature:block` | `feature/block` | The question "Block Sam?" (ADR-060): it blocks and tells its owner the result; each screen that opens it keeps it in its own `ChildSlot` |
+| `:feature:verify` | `feature/verify` | The question "Sam scanned your code" with the check code (ADR-013), as `:feature:block`: used by the verify page of the profile and by My QR code in Settings |
 | `:feature:chat` | `feature/chat` | The one chat screen: private chats (C3), Saved messages (C16) and the Live area (C5). What a chat shows and allows comes from `ChatKind.capabilities` (ADR-044) |
 | `:feature:profile` | `feature/profile` | C7 profile; opened from a chat as the third Chats panel |
 | `:feature:wipe` | `feature/wipe` | C11 emergency wipe: hold 3 s, opened from Settings, the Android shortcut or the iOS quick action, in a root `ChildSlot` (ADR-039) |

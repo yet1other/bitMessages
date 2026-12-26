@@ -1,4 +1,4 @@
-package com.yet1other.bit.ui.screens.profile.page.verify.dialog.confirm
+package com.yet1other.bit.ui.screens.verify
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,15 +21,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import com.yet1other.bit.feature.profile.page.verify.dialog.confirm.ConfirmCodeComponent
-import com.yet1other.bit.feature.profile.page.verify.dialog.confirm.PreviewConfirmCodeComponent
+import com.yet1other.bit.feature.verify.ConfirmCodeComponent
+import com.yet1other.bit.feature.verify.PreviewConfirmCodeComponent
+import com.yet1other.bit.resources.*
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.*
+import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
-import com.yet1other.bit.ui.screens.profile.page.verify.CheckCodeBox
-import com.yet1other.bit.ui.screens.profile.page.verify.VerifyPeerRow
-import com.yet1other.bit.ui.screens.profile.page.verify.verifyPeerName
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -37,12 +35,13 @@ import org.jetbrains.compose.resources.stringResource
  * start of the fingerprint, "Check that Sam's screen shows the same code:", the check code, then "Codes are
  * different" (text) and "Codes match" (filled).
  *
- * The component has no dismiss intent, so the scrim and back do not close it: one of the two answers does.
+ * The component has no dismiss intent, so the scrim and back do not close it: one of the two answers does, or the end of the request.
+ * Show it in a `key` of the component: a question is a dialog of its own.
  */
 @Composable
 internal fun ConfirmCodeDialog(component: ConfirmCodeComponent) {
     val model by component.model.subscribeAsState()
-    val name = verifyPeerName(model.peer)
+    val name = peerNameText(model.peer.name)
     val shapes = dialogButtonShapes()
     AlertDialog(
         onDismissRequest = {},
@@ -71,12 +70,12 @@ internal fun ConfirmCodeDialog(component: ConfirmCodeComponent) {
             }
         },
         dismissButton = {
-            TextButton(onClick = component::onDifferentClicked, shapes = shapes) {
+            TextButton(onClick = component::onDifferentClicked, shapes = shapes, enabled = model.canAnswer) {
                 Text(stringResource(Res.string.profile_confirm_different))
             }
         },
         confirmButton = {
-            Button(onClick = component::onMatchClicked, shapes = shapes) {
+            Button(onClick = component::onMatchClicked, shapes = shapes, enabled = model.canAnswer) {
                 Text(stringResource(Res.string.profile_confirm_match))
             }
         },

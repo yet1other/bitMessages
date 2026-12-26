@@ -1,0 +1,8 @@
+{
+  "uniqueId": "androidx.camera:camera-core",
+  "licenses": [
+    "Apache-2.0",
+    "bsd-3-libyuv"
+  ],
+  "description": "Includes:\n• libyuv (BSD-3-Clause)\n  Copyright 2011 The LibYuv Project Authors. All rights reserved."
+}

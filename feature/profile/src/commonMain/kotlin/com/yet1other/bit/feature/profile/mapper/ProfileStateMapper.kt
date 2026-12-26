@@ -12,18 +12,19 @@ import com.yet1other.bit.feature.profile.ProfileComponent.Trust
 import com.yet1other.bit.feature.profile.store.ProfileStore
 
 /**
- * Message is the only button (enabled once the chat has loaded): nobody can be made a favorite or verified here yet. Block needs a peer
- * whose identity is known. One who is blocked does not count as nearby.
+ * Message is enabled once the chat has loaded; nobody can be made a favorite here yet. Verify and Block need a peer whose identity is known.
+ * One who is blocked does not count as nearby, cannot be verified and shows no badge; the block keeps a verification (ADR-013).
  */
 internal fun ProfileStore.State.toModel(): ProfileComponent.Model {
     val peer = header?.peer
     val name = peer?.name ?: PeerName(nickname = null, code = (header?.kind as? ChatKind.Private)?.peerCode.orEmpty())
+    val verified = peer?.verified == true && !peer.blocked
     return ProfileComponent.Model(
         peer = ProfileComponent.Peer(
             name = name,
             initial = name.initial,
             colorIndex = identityColorOf(name.code),
-            verified = peer?.verified == true,
+            verified = verified,
             status = null,
             blocked = peer?.blocked == true,
             avatar = peer?.avatar,
@@ -31,10 +32,13 @@ internal fun ProfileStore.State.toModel(): ProfileComponent.Model {
         reach = if (header?.nearby == true && peer?.blocked != true) Reach.Nearby else Reach.OutOfRange(lastSeen = null),
         fingerprint = null,
         trust = peer.trust(),
-        actions = listOf(ActionButton(ProfileAction.Message, enabled = header != null, on = false)),
+        actions = listOfNotNull(
+            ActionButton(ProfileAction.Message, enabled = header != null, on = false),
+            peer?.let { ActionButton(ProfileAction.Verify, enabled = !it.blocked && !it.verified, on = false) },
+        ),
         fastTransfer = null,
         block = peer?.let { if (it.blocked) BlockRow.Unblock else BlockRow.Block },
-        hasMenu = false,
+        hasMenu = verified,
     )
 }
 

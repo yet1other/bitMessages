@@ -4,7 +4,7 @@
     <!-- Верхняя панель -->
     <string name="chat_back_to_chats">Назад к чатам</string>
     <string name="chat_open_profile">Открыть профиль</string>
-    <string name="chat_header_verified">подтверждён</string>
+    <string name="chat_header_verified">проверен(а)</string>
     <string name="chat_header_favorite">избранный</string>
     <string name="chat_header_muted">Без звука</string>
     <plurals name="chat_reach_hops">

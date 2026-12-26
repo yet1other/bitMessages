@@ -65,6 +65,7 @@ import com.yet1other.bit.feature.profile.ProfileComponent.ProfileAction
 import com.yet1other.bit.feature.profile.ProfileComponent.Reach
 import com.yet1other.bit.feature.profile.ProfileComponent.Trust
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
+import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import com.yet1other.bit.resources.*
 import com.yet1other.bit.ui.common.AppPageSlot
 import com.yet1other.bit.ui.common.AvatarSize
@@ -81,9 +82,10 @@ import com.yet1other.bit.ui.common.peerNameSpoken
 import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.screens.block.BlockPeerDialog
+import com.yet1other.bit.ui.screens.profile.dialog.UnverifyDialog
 import com.yet1other.bit.ui.screens.profile.menu.more.ProfileMenu
 import com.yet1other.bit.ui.screens.profile.page.verify.VerifyContent
-import com.yet1other.bit.ui.screens.profile.page.verify.mono
+import com.yet1other.bit.ui.screens.verify.mono
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -193,6 +195,7 @@ fun ProfileContent(component: ProfileComponent, modifier: Modifier = Modifier) {
     }
     when (val dialog = dialogSlot.child?.instance) {
         is Dialog.Block -> BlockPeerDialog(dialog.component)
+        is Dialog.Unverify -> UnverifyDialog(dialog.component)
         null -> Unit
     }
 }
@@ -539,7 +542,7 @@ private fun ProfilePreview(
     state: PreviewProfileComponent.State,
     dark: Boolean,
     overlay: PreviewProfileComponent.Overlay? = null,
-    verify: PreviewVerifyComponent.State? = null,
+    verify: VerifyComponent.Step? = null,
 ) {
     AppTheme(darkTheme = dark) {
         ProfileContent(PreviewProfileComponent(state = state, overlay = overlay, verify = verify))
@@ -579,5 +582,5 @@ private fun ProfileBlockConfirmDarkPreview() =
 @Preview
 @Composable
 private fun ProfileVerifyPagePreview() =
-    ProfilePreview(PreviewProfileComponent.State.Favorite, dark = false, verify = PreviewVerifyComponent.State.Compare)
+    ProfilePreview(PreviewProfileComponent.State.Favorite, dark = false, verify = PreviewVerifyComponent.COMPARE)
 

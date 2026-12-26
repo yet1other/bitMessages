@@ -7,6 +7,8 @@ import com.arkivanov.essenty.backhandler.BackDispatcher
 import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.peer.PeerName
+import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
 import com.yet1other.bit.feature.profile.ProfileComponent.ActionButton
 import com.yet1other.bit.feature.profile.ProfileComponent.BlockRow
 import com.yet1other.bit.feature.profile.ProfileComponent.Dialog
@@ -17,8 +19,8 @@ import com.yet1other.bit.feature.profile.ProfileComponent.Page
 import com.yet1other.bit.feature.profile.ProfileComponent.ProfileAction
 import com.yet1other.bit.feature.profile.ProfileComponent.Reach
 import com.yet1other.bit.feature.profile.ProfileComponent.Trust
-import com.yet1other.bit.feature.block.BlockPeerComponent
-import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
+import com.yet1other.bit.feature.profile.dialog.unverify.PreviewUnverifyComponent
+import com.yet1other.bit.feature.profile.dialog.unverify.UnverifyComponent
 import com.yet1other.bit.feature.profile.menu.more.PreviewProfileMenuComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
@@ -28,13 +30,13 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * For Compose previews and UI tests: Sam K.'s profile from Profile.dc.html. [state] picks the profile frame,
- * [overlay] opens the menu or the block dialog, and [verify] opens the verification page at one of its frames.
+ * [overlay] opens the menu or the block dialog, and [verify] opens the verification page at that step.
  * Favorite toggles, Verify opens the page, Block asks and blocks, Unblock and Unpair work in place.
  */
 class PreviewProfileComponent(
     state: State = State.Unknown,
     overlay: Overlay? = null,
-    verify: PreviewVerifyComponent.State? = null,
+    verify: VerifyComponent.Step? = null,
     private val onOutput: (Output) -> Unit = {},
 ) : ProfileComponent {
     /** For tests: a `BackDispatcher`, which can play a gesture. */
@@ -57,7 +59,7 @@ class PreviewProfileComponent(
         else -> Reach.Nearby
     }
     private var favorite: Boolean = state in setOf(State.Favorite, State.FavoritePaired, State.Verified, State.OutOfRange)
-    private val verified: Boolean = state == State.Verified
+    private var verified: Boolean = state == State.Verified
     private var blocked: Boolean = state == State.Blocked
     private var fastTransfer: FastTransfer? = when (state) {
         State.Favorite -> FastTransfer.NeedsPairing
@@ -99,7 +101,7 @@ class PreviewProfileComponent(
                 favorite = !favorite
                 render()
             }
-            ProfileAction.Verify -> openVerify(PreviewVerifyComponent.State.Scan)
+            ProfileAction.Verify -> openVerify(VerifyComponent.Step.Scan(VerifyComponent.Camera.Asking))
         }
     }
 
@@ -116,8 +118,13 @@ class PreviewProfileComponent(
 
     override fun onMoreClicked() {
         if (!current.value.hasMenu) return
-        val menu = PreviewProfileMenuComponent { output ->
+        val items = listOfNotNull(
+            ProfileMenuComponent.ProfileMenuItem.RemoveVerification.takeIf { verified },
+            ProfileMenuComponent.ProfileMenuItem.UnpairFastTransfer.takeIf { fastTransfer == FastTransfer.Paired },
+        )
+        val menu = PreviewProfileMenuComponent(items) { output ->
             menus.value = ChildSlot()
+            if (output == ProfileMenuComponent.Output.ItemClicked(ProfileMenuComponent.ProfileMenuItem.RemoveVerification)) openUnverify()
             if (output == ProfileMenuComponent.Output.ItemClicked(ProfileMenuComponent.ProfileMenuItem.UnpairFastTransfer)) {
                 fastTransfer = FastTransfer.NeedsPairing
                 render()
@@ -137,13 +144,24 @@ class PreviewProfileComponent(
         dialogs.value = previewSlot(Dialog.Block(dialog))
     }
 
-    private fun openVerify(state: PreviewVerifyComponent.State) {
-        val page = PreviewVerifyComponent(state) { output ->
+    private fun openUnverify() {
+        val dialog = PreviewUnverifyComponent { output ->
+            dialogs.value = ChildSlot()
+            if (output == UnverifyComponent.Output.Removed) {
+                verified = false
+                render()
+            }
+        }
+        dialogs.value = previewSlot(Dialog.Unverify(dialog))
+    }
+
+    private fun openVerify(step: VerifyComponent.Step) {
+        val page = PreviewVerifyComponent(step) { output ->
             pages.value = ChildSlot()
             when (output) {
                 VerifyComponent.Output.Closed -> Unit
                 VerifyComponent.Output.OpenChat -> onOutput(Output.OpenChat(CHAT))
-                VerifyComponent.Output.Block -> openBlock()
+                is VerifyComponent.Output.Block -> openBlock()
             }
         }
         pages.value = previewSlot(Page.Verify(page))
@@ -180,7 +198,7 @@ class PreviewProfileComponent(
             ),
             fastTransfer = fastTransfer.takeUnless { blocked },
             block = if (blocked) BlockRow.Unblock else BlockRow.Block,
-            hasMenu = paired && !blocked,
+            hasMenu = (paired || verified) && !blocked,
         )
     }
 }

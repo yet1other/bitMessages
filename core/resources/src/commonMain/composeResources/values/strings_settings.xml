@@ -79,6 +79,8 @@
     <string name="settings_blocked_none">None</string>
     <string name="settings_verified_header">Verified peers</string>
     <string name="settings_verified_since">Verified %1$s</string>
+    <string name="settings_verified_body">You checked these keys in person. Open a profile to remove a verification.</string>
+    <string name="settings_verified_empty">No verified peers yet. Meet in person and tap Verify in the profile.</string>
     <string name="settings_open_profile_label">Open profile of %1$s</string>
     <string name="settings_blocked_body">Blocked peers cannot send you messages.</string>
     <string name="settings_blocked_since">Blocked %1$s</string>

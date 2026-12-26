@@ -171,6 +171,8 @@ interface ChatsComponent : BackHandlerOwner {
         val draft: String? = null,
         /** You blocked the peer: "Blocked" takes the place of [preview], and [reach] is [Reach.OutOfRange]. */
         val blocked: Boolean = false,
+        /** The verified badge after the name; never of somebody you blocked. */
+        val verified: Boolean = false,
     )
 
     /** Read in the row's label; the avatar has the radar badge for [Nearby] and [ViaHops]. */

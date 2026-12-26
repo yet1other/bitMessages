@@ -8,6 +8,7 @@ import com.yet1other.bit.domain.chat.ChatId
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.peer.PeerName
 import com.yet1other.bit.feature.block.BlockPeerComponent
+import com.yet1other.bit.feature.profile.dialog.unverify.UnverifyComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import kotlinx.coroutines.flow.Flow
@@ -18,17 +19,16 @@ import kotlinx.coroutines.flow.Flow
  * Block. Shown in the chats panel's extra pane, opened from the chat's title.
  *
  * In the code (from `ChatRepository.chat(id)`): the peer's name, avatar and trust, nearby or out of range, Message, Block and Unblock
- * ([Dialog.Block], ADR-060). Beyond the code, filled only by
- * [PreviewProfileComponent] (docs/architecture/12-milestones.md):
+ * ([Dialog.Block], ADR-060), Verify and the verified badge ([Page.Verify], ADR-013), and the menu of a verified peer, Remove verification
+ * ([Dialog.Unverify]). Beyond the code, filled only by [PreviewProfileComponent] (docs/architecture/12-milestones.md):
  * - M3: "via 2 hops", "seen 14:20".
- * - M5: the fingerprint, the status line (PEER_STATE), Favorite and mutual favorite, Verify and the verified badge
- *   ([Page.Verify], ADR-013).
- * - M10: the fast transfer row and the menu with Unpair fast transfer ([Menu.More]).
+ * - The fingerprint, the status line (PEER_STATE), Favorite and mutual favorite.
+ * - M10: the fast transfer row and Unpair fast transfer in the menu ([Menu.More]).
  */
 interface ProfileComponent : BackHandlerOwner {
     val model: Value<Model>
 
-    /** A block or an unblock the phone could not store. */
+    /** A block, an unblock or a removed verification the phone could not store. */
     val notSaved: Flow<Unit>
 
     /** More options in the top bar: only when [Model.hasMenu]. */
@@ -132,10 +132,12 @@ interface ProfileComponent : BackHandlerOwner {
     sealed interface Dialog {
         /** "Block Sam?" */
         class Block(val component: BlockPeerComponent) : Dialog
+
+        /** "Remove verification?" */
+        class Unverify(val component: UnverifyComponent) : Dialog
     }
 
     sealed interface Page {
-        /** M5: Preview only. */
         class Verify(val component: VerifyComponent) : Page
     }
 

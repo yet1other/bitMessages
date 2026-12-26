@@ -4,12 +4,10 @@ import com.arkivanov.decompose.Child
 import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
-import com.yet1other.bit.domain.chat.ChatId
-import com.yet1other.bit.feature.tab.settings.page.PeerItem
 import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.blocked.PreviewBlockedPeersComponent
+import com.yet1other.bit.feature.tab.settings.page.privacy.sheet.verified.PreviewVerifiedPeersComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.datetime.LocalDate
 
 /** For Compose previews and UI tests: read receipts on, 1 blocked, 2 verified. [blockedOpen]: the list sheet. */
 class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
@@ -19,10 +17,7 @@ class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
             typingIndicator = true,
             eraseSaved = true,
             blocked = 1,
-            verified = listOf(
-                PeerItem(ChatId(2), "Sam K.", "S", 5, LocalDate(2026, 11, 12)),
-                PeerItem(ChatId(1), "Mariam Beridze", "M", 0, LocalDate(2026, 11, 3)),
-            ),
+            verified = 2,
         ),
     )
     override val model: Value<PrivacyComponent.Model> = state
@@ -47,7 +42,14 @@ class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
         sheet.value = blockedSheet()
     }
 
-    override fun onVerifiedPeerClicked(chat: ChatId) = Unit
+    override fun onVerifiedClicked() {
+        sheet.value = ChildSlot(
+            Child.Created(
+                configuration = "verified",
+                instance = PrivacyComponent.Sheet.Verified(PreviewVerifiedPeersComponent { sheet.value = ChildSlot() }),
+            ),
+        )
+    }
 
     override fun onBackClicked() = Unit
 

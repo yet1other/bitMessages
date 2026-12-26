@@ -34,6 +34,11 @@ kotlin {
             implementation(libs.androidx.navigationevent)
             // The system photo picker.
             implementation(libs.androidx.activity.compose)
+            // The QR scanner (ADR-013). iOS has both in the system.
+            implementation(libs.camerax.camera2)
+            implementation(libs.camerax.lifecycle)
+            implementation(libs.camerax.compose)
+            implementation(libs.zxingCpp)
         }
         iosMain.dependencies {
             // IosApp creates the platform radio (Blue Falcon) and hands it to AppRoot.
@@ -43,6 +48,9 @@ kotlin {
             // Compose UI tests run on the iOS simulator only (iosSimulatorArm64Test in CI); the Android host tests
             // have no Compose host. Never ships (LibrariesTest.NOT_SHIPPED).
             implementation(libs.compose.uiTest)
+        }
+        commonTest.dependencies {
+            implementation(libs.grant.testing)
         }
         commonMain.dependencies {
             api(projects.sharedLogic)
@@ -58,6 +66,9 @@ kotlin {
             // Plays the Noto animated emoji in emoji-only messages.
             implementation(libs.compottie)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            // The camera permission (ADR-056).
+            implementation(libs.grant.core)
+            implementation(libs.grant.camera)
         }
     }
 }

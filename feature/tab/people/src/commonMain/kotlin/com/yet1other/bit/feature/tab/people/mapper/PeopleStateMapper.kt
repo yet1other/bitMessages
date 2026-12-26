@@ -57,7 +57,7 @@ private fun Person.toRow(zone: TimeZone, now: Instant) = PeopleComponent.Person(
         nearby -> Reach.Nearby
         else -> Reach.Seen(peer.lastSeen?.toTime(zone, now))
     },
-    verified = peer.verified,
+    verified = peer.verified && !peer.blocked,
     favorite = peer.favorite,
 )
 

@@ -61,12 +61,13 @@
     <string name="profile_verify_point">Наведите камеру на QR-код собеседника: %1$s.</string>
     <string name="profile_verify_camera_off_title">Доступ к камере выключен</string>
     <string name="profile_verify_camera_off_body">Чтобы отсканировать QR-код (%1$s), разрешите доступ к камере в настройках телефона.</string>
+    <string name="profile_verify_camera_failed">Камера не открывается.</string>
     <string name="profile_verify_compare_instead">Сравнить номер безопасности</string>
 
     <!-- Проверка: мой код -->
     <string name="profile_verify_qr">Ваш QR-код. Меняется каждые 30 секунд</string>
     <string name="profile_verify_qr_changes">Код меняется каждые 30 секунд.</string>
-    <string name="profile_verify_friends">Друзья сканируют этот код, чтобы подтвердить вас.</string>
+    <string name="profile_verify_friends">Друзья сканируют этот код, чтобы проверить вас.</string>
 
     <!-- Проверка: номер безопасности -->
     <string name="profile_verify_compare_body">Сравните этот номер с собеседником (%1$s). На обоих телефонах он одинаковый.</string>
@@ -92,12 +93,14 @@
     <string name="profile_verify_fp_start_a11y">%1$s, отпечаток начинается с %2$s</string>
 
     <!-- Проверка: результаты -->
-    <string name="profile_verify_each_other_title">Вы и %1$s подтвердили друг друга.</string>
+    <string name="profile_verify_each_other_title">Вы и %1$s проверили друг друга.</string>
     <string name="profile_verify_each_other_body">%1$s отмечен(а) как проверенный(ая) на вашем телефоне, а вы — на телефоне собеседника.</string>
     <string name="profile_verify_not_verified">Не проверено</string>
     <string name="profile_verify_they_saw_body">%1$s видит другой код. Возможно, это не телефон собеседника. %1$s не отмечен(а) как проверенный(ая).</string>
     <string name="profile_verify_different_body">Коды разные. Возможно, это не телефон собеседника (%1$s). %1$s не отмечен(а) как проверенный(ая).</string>
-    <string name="profile_verify_you_verified_title">Вы подтвердили: %1$s</string>
+    <!-- Прежнюю отметку убрать не удалось. -->
+    <string name="profile_verify_different_stays_body">Коды разные. Возможно, это не телефон собеседника (%1$s). Телефон не смог убрать прежнюю отметку о проверке (%1$s): уберите её в профиле.</string>
+    <string name="profile_verify_you_verified_title">Вы проверили: %1$s</string>
     <string name="profile_verify_you_verified_body">%1$s тоже должен(на) нажать «Совпадают» на своём телефоне.</string>
     <string name="profile_verify_mismatch_title">Коды не совпадают</string>
     <string name="profile_verify_mismatch_body">Возможно, это не телефон собеседника (%1$s). %1$s не отмечен(а) как проверенный(ая).</string>
@@ -115,4 +118,30 @@
     <string name="profile_confirm_body">Проверьте, что на экране собеседника (%1$s) тот же код:</string>
     <string name="profile_confirm_different">Коды разные</string>
     <string name="profile_confirm_match">Коды совпадают</string>
+    <!-- Проверка: результаты без ответа. 1: имя; в первой строке 1: чей это код, 2: имя собеседника. -->
+    <string name="profile_verify_other_person_body">Это код другого человека: %1$s. Возможно, это не телефон собеседника (%2$s). Никто не отмечен как проверенный.</string>
+    <string name="profile_verify_not_a_code_title">Это не код bitMessages</string>
+    <string name="profile_verify_not_a_code_body">Попросите собеседника (%1$s) открыть «Настройки», затем «Мой QR-код», и отсканируйте этот код. Если не поможет, обновите bitMessages на обоих телефонах.</string>
+    <string name="profile_verify_yours_title">Это ваш собственный код</string>
+    <string name="profile_verify_yours_body">Отсканируйте код на телефоне собеседника (%1$s).</string>
+    <string name="profile_verify_not_near_title">Телефоны не соединены</string>
+    <string name="profile_verify_not_near_body">Поднесите телефон к телефону собеседника (%1$s), включите Bluetooth на обоих и отсканируйте снова.</string>
+    <string name="profile_verify_too_old_title">Код устарел</string>
+    <string name="profile_verify_too_old_body">Отсканируйте код, который сейчас на телефоне собеседника (%1$s).</string>
+    <string name="profile_verify_no_answer_title">Нет ответа</string>
+    <string name="profile_verify_no_answer_body">%1$s не подтверждает: прошла минута или экран закрыт. Отсканируйте код ещё раз.</string>
+    <string name="profile_verify_not_stored_title">Не удалось сохранить</string>
+    <string name="profile_verify_not_stored_body">Телефон не смог сохранить результат, поэтому %1$s не отмечен(а) как проверенный(ая). Попробуйте снова.</string>
+    <string name="profile_verify_blocked_title">Контакт заблокирован</string>
+    <string name="profile_verify_blocked_body">Вы заблокировали этот контакт: %1$s. Сначала разблокируйте, потом проверяйте.</string>
+    <string name="profile_verify_late_title">Ваш ответ не засчитан</string>
+    <string name="profile_verify_late_body">Прошла минута, %1$s уже не ждёт или телефон не смог сохранить ответ. Покажите свой код ещё раз.</string>
+    <!-- Проверка: сравнение без ключа -->
+    <string name="profile_verify_no_keys">Номера безопасности пока нет: ваш телефон ещё не соединялся с телефоном собеседника (%1$s). Поднесите телефоны друг к другу и включите Bluetooth.</string>
+
+    <!-- Отмена проверки -->
+    <string name="profile_menu_unverify">Убрать отметку о проверке</string>
+    <string name="profile_unverify_title">Убрать отметку о проверке?</string>
+    <string name="profile_unverify_body">%1$s больше не будет отмечен(а) как проверенный(ая) на этом телефоне. Проверить можно снова в любое время.</string>
+    <string name="profile_unverify_confirm">Убрать</string>
 </resources>

@@ -6,10 +6,13 @@ import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent.Output
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent.ProfileMenuItem
 
 /** For Compose previews and UI tests. */
-class PreviewProfileMenuComponent(private val onOutput: (Output) -> Unit = {}) : ProfileMenuComponent {
+class PreviewProfileMenuComponent(
+    items: List<ProfileMenuItem> = listOf(ProfileMenuItem.UnpairFastTransfer),
+    private val onOutput: (Output) -> Unit = {},
+) : ProfileMenuComponent {
 
     override val model: Value<ProfileMenuComponent.Model> =
-        MutableValue(ProfileMenuComponent.Model(listOf(ProfileMenuItem.UnpairFastTransfer)))
+        MutableValue(ProfileMenuComponent.Model(items))
 
     override fun onItemClicked(item: ProfileMenuItem) = onOutput(Output.ItemClicked(item))
 

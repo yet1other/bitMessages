@@ -23,6 +23,7 @@ import com.yet1other.bit.feature.avatar.PreviewAvatarPickerComponent
 import com.yet1other.bit.feature.tab.settings.FakeBlocks
 import com.yet1other.bit.feature.tab.settings.FakeNotificationAccess
 import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
+import com.yet1other.bit.feature.tab.settings.FakeVerified
 import com.yet1other.bit.feature.tab.settings.dialog.nickname.EditNicknameComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStoreFactory
@@ -158,7 +159,7 @@ class SettingsAvatarTest {
     private fun settings(stateKeeper: StateKeeperDispatcher = StateKeeperDispatcher()): SettingsComponent {
         val access = FakeNotificationAccess()
         val factory = DefaultSettingsComponentFactory(
-            SettingsStoreFactory(DefaultStoreFactory(), identity, Preferences, FakeNotificationSettings(), access, FakeBlocks()),
+            SettingsStoreFactory(DefaultStoreFactory(), identity, Preferences, FakeNotificationSettings(), access, FakeBlocks(), FakeVerified()),
             SettingsChildFactories(
                 myQrCode = MyQrCodeComponent.Factory { _, _, _ -> error("No dialog here") },
                 editNickname = EditNicknameComponent.Factory { _, _, _ -> error("No dialog here") },

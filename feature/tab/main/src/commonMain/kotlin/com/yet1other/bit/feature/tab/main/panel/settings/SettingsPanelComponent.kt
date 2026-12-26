@@ -5,6 +5,8 @@ import com.arkivanov.decompose.router.panels.ChildPanels
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackHandlerOwner
+import com.yet1other.bit.domain.chat.ChatId
+import com.yet1other.bit.feature.profile.ProfileComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
 import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
@@ -17,7 +19,7 @@ import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
 
 /**
  * The Settings tab: the settings list (C10), the open subpage and a page opened from that subpage in the extra
- * panel (the open-source licenses, from About; the chat backgrounds, from Appearance). In [ChildPanelsMode.SINGLE] each covers the one before; in
+ * panel (the open-source licenses, from About; the chat backgrounds, from Appearance; the profile of a verified peer, from Privacy). In [ChildPanelsMode.SINGLE] each covers the one before; in
  * [ChildPanelsMode.DUAL] the list stays beside the newest page. [backHandler] drives the back gesture animation.
  */
 interface SettingsPanelComponent : BackHandlerOwner {
@@ -44,11 +46,15 @@ interface SettingsPanelComponent : BackHandlerOwner {
     sealed interface Extra {
         class Licenses(val component: LicensesComponent) : Extra
         class Backgrounds(val component: ChatBackgroundsComponent) : Extra
+        class Profile(val component: ProfileComponent) : Extra
     }
 
     sealed interface Output {
         /** From the list's Emergency wipe row: the root opens C11. */
         data object EmergencyWipe : Output
+
+        /** Message on a profile. */
+        data class OpenChat(val chat: ChatId) : Output
     }
 
     fun interface Factory {

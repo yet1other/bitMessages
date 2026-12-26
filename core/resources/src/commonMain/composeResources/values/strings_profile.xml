@@ -67,6 +67,7 @@
     <string name="profile_verify_point">Point the camera at %1$s’s QR code.</string>
     <string name="profile_verify_camera_off_title">Camera access is off</string>
     <string name="profile_verify_camera_off_body">To scan %1$s’s QR code, allow the camera in your phone’s settings.</string>
+    <string name="profile_verify_camera_failed">The camera does not open.</string>
     <string name="profile_verify_compare_instead">Compare safety number instead</string>
 
     <!-- Verify: my code -->
@@ -104,6 +105,8 @@
     <string name="profile_verify_not_verified">Not verified</string>
     <string name="profile_verify_they_saw_body">%1$s saw a different code. This may not be %1$s’s phone. %1$s is not marked as verified.</string>
     <string name="profile_verify_different_body">The codes are different. This may not be %1$s’s phone. %1$s is not marked as verified.</string>
+    <!-- The earlier mark could not be removed. -->
+    <string name="profile_verify_different_stays_body">The codes are different. This may not be %1$s’s phone. Your phone could not remove the earlier verification of %1$s: remove it in the profile.</string>
     <string name="profile_verify_you_verified_title">You verified %1$s</string>
     <string name="profile_verify_you_verified_body">%1$s must also tap They match on %1$s’s phone.</string>
     <string name="profile_verify_mismatch_title">The codes do not match</string>
@@ -122,4 +125,30 @@
     <string name="profile_confirm_body">Check that %1$s’s screen shows the same code:</string>
     <string name="profile_confirm_different">Codes are different</string>
     <string name="profile_confirm_match">Codes match</string>
+    <!-- Verify: results without an answer. 1: the peer's name; in the first one 1: whose code it was, 2: the peer's name. -->
+    <string name="profile_verify_other_person_body">This is the code of %1$s, not of %2$s. This may not be %2$s’s phone. Nobody was marked as verified.</string>
+    <string name="profile_verify_not_a_code_title">This is not a bitMessages code</string>
+    <string name="profile_verify_not_a_code_body">Ask %1$s to open Settings, then My QR code, and scan that code. If it does not work, update bitMessages on both phones.</string>
+    <string name="profile_verify_yours_title">This is your own code</string>
+    <string name="profile_verify_yours_body">Scan the code on %1$s’s phone.</string>
+    <string name="profile_verify_not_near_title">The phones are not connected</string>
+    <string name="profile_verify_not_near_body">Hold your phone near %1$s’s phone, with Bluetooth on in both, and scan again.</string>
+    <string name="profile_verify_too_old_title">The code was too old</string>
+    <string name="profile_verify_too_old_body">Scan the code that %1$s’s phone shows now.</string>
+    <string name="profile_verify_no_answer_title">No answer</string>
+    <string name="profile_verify_no_answer_body">%1$s did not confirm within a minute, or closed the page. Scan the code again.</string>
+    <string name="profile_verify_not_stored_title">Could not save</string>
+    <string name="profile_verify_not_stored_body">Your phone could not save the result, so %1$s is not marked as verified. Try again.</string>
+    <string name="profile_verify_blocked_title">Not possible for a blocked contact</string>
+    <string name="profile_verify_blocked_body">You blocked %1$s. Unblock first, then verify.</string>
+    <string name="profile_verify_late_title">Your answer did not count</string>
+    <string name="profile_verify_late_body">The minute was over, %1$s left, or your phone could not save it. Show your code again.</string>
+    <!-- Verify: compare without their key -->
+    <string name="profile_verify_no_keys">There is no safety number yet: your phone has never been connected to %1$s’s phone. Bring both phones near each other with Bluetooth on.</string>
+
+    <!-- Take a verification back -->
+    <string name="profile_menu_unverify">Remove verification</string>
+    <string name="profile_unverify_title">Remove verification?</string>
+    <string name="profile_unverify_body">%1$s will no longer show as verified on this phone. You can verify again at any time.</string>
+    <string name="profile_unverify_confirm">Remove</string>
 </resources>

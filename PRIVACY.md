@@ -12,7 +12,7 @@ bitMessages sends messages directly between nearby phones over Bluetooth. We hav
 
 - Your nickname, avatar and settings.
 - Your encryption keys.
-- The people you met in the app, your chats, voice messages, photos and Saved messages.
+- The people you met in the app, whom of them you blocked or verified, your chats, voice messages, photos and Saved messages.
 
 We cannot see any of this. The app keeps its data out of Android cloud backup and marks its chat database as excluded from iPhone backup. A few technical settings, for example which permissions the app has asked for, can be part of an iPhone backup, which Apple handles under its own terms. The app itself does not yet encrypt the chat database on the phone.
 
@@ -29,7 +29,7 @@ We do not sell data or share it with third parties. If you share, save or open s
 
 - **Bluetooth:** to find nearby phones and exchange messages.
 - **Microphone:** to record a voice message, only while you record it.
-- **Camera (iPhone):** to take a photo when you choose Camera. On Android the phone's own camera app takes the photo.
+- **Camera:** to take a photo when you choose Camera, and to scan a friend's QR code when you verify them. The scanner stores no pictures. On Android the phone's own camera app takes the photo.
 - **Adding to Photos (iPhone):** to save a photo when you choose Save. The app sees only the photos you pick, not your library.
 - **Notifications:** to show new messages.
 - **Location, only on Android 11 and earlier:** Android requires it to search for Bluetooth devices. The app does not use your location.

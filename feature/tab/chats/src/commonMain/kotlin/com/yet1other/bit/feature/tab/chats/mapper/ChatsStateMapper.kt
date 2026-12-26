@@ -152,6 +152,7 @@ internal fun ChatSummary.toRow(zone: TimeZone, now: Instant, typing: Boolean, dr
     typing = typing && !blocked,
     draft = draft?.takeIf { unread == 0 && !blocked }?.line(),
     blocked = blocked,
+    verified = peer?.verified == true && !blocked,
 )
 
 /** The row has one line for it. Null for a draft that is a reply without a text yet. */

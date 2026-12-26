@@ -58,9 +58,7 @@
     <string name="ob_nickname_error">Enter a nickname</string>
     <string name="ob_no_recovery">Your identity is only on this phone. There is no recovery.</string>
     <string name="ob_qr_title">Your QR code</string>
-    <string name="ob_qr_body">Friends scan this code to verify you.</string>
-    <string name="ob_qr_later">Scanning comes with verification in a later version.</string>
-    <string name="ob_qr_label">QR code for your identity</string>
+    <string name="ob_qr_body">When you meet, friends scan it to verify you. It is in Settings, My QR code.</string>
     <string name="fingerprint">Fingerprint</string>
     <string name="settings_title">Settings</string>
     <string name="settings_my_qr">My QR code</string>

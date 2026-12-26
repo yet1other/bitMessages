@@ -22,7 +22,6 @@ class PreviewOnboardingComponent(
             initial = "R",
             avatar = avatar,
             fingerprint = "3F2A 9C1E 77B0 D45A 0E8C 21F7 B9A3 6D0C",
-            qrText = "bitmessage:fp:3f2a9c1e77b0d45a0e8c21f7b9a36d0c",
             busy = false,
         ),
     )

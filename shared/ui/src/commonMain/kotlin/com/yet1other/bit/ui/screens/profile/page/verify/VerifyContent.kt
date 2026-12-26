@@ -1,8 +1,5 @@
 package com.yet1other.bit.ui.screens.profile.page.verify
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +17,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,11 +31,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,18 +43,25 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -70,25 +74,64 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.Camera
+import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.CameraAccess
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.Method
+import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.SafetyNumberState
+import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.ShownCode
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.Step
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.VerifyAction
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.VerifyResult
+import com.yet1other.bit.feature.verify.PersonToVerify
+import com.yet1other.bit.resources.*
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.*
+import com.yet1other.bit.resources.action_open_settings_android
+import com.yet1other.bit.resources.action_open_settings_ios
+import com.yet1other.bit.resources.ic_info
+import com.yet1other.bit.resources.profile_verify_blocked_body
+import com.yet1other.bit.resources.profile_verify_blocked_title
+import com.yet1other.bit.resources.profile_verify_camera_failed
+import com.yet1other.bit.resources.profile_verify_different_stays_body
+import com.yet1other.bit.resources.profile_verify_late_body
+import com.yet1other.bit.resources.profile_verify_late_title
+import com.yet1other.bit.resources.profile_verify_no_answer_body
+import com.yet1other.bit.resources.profile_verify_no_answer_title
+import com.yet1other.bit.resources.profile_verify_no_keys
+import com.yet1other.bit.resources.profile_verify_not_a_code_body
+import com.yet1other.bit.resources.profile_verify_not_a_code_title
+import com.yet1other.bit.resources.profile_verify_not_near_body
+import com.yet1other.bit.resources.profile_verify_not_near_title
+import com.yet1other.bit.resources.profile_verify_not_stored_body
+import com.yet1other.bit.resources.profile_verify_not_stored_title
+import com.yet1other.bit.resources.profile_verify_other_person_body
+import com.yet1other.bit.resources.profile_verify_too_old_body
+import com.yet1other.bit.resources.profile_verify_too_old_title
+import com.yet1other.bit.resources.profile_verify_yours_body
+import com.yet1other.bit.resources.profile_verify_yours_title
 import com.yet1other.bit.ui.common.AppLoadingIndicator
+import com.yet1other.bit.ui.common.CameraPermission
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.FloatingTopBar
-import com.yet1other.bit.ui.common.QrTile
+import com.yet1other.bit.ui.common.NotSavedSnackbar
+import com.yet1other.bit.ui.common.QrScanner
+import com.yet1other.bit.ui.common.isApplePlatform
+import com.yet1other.bit.ui.common.peerNameText
+import com.yet1other.bit.ui.common.peerNameWithCode
 import com.yet1other.bit.ui.common.rememberAppMotion
-import com.yet1other.bit.ui.screens.profile.page.verify.dialog.confirm.ConfirmCodeDialog
-import kotlinx.coroutines.delay
+import com.yet1other.bit.ui.common.rememberCameraPermission
+import com.yet1other.bit.ui.screens.verify.CheckCodeBox
+import com.yet1other.bit.ui.screens.verify.ConfirmCodeDialog
+import com.yet1other.bit.ui.screens.verify.RotatingQrCode
+import com.yet1other.bit.ui.screens.verify.VerifyPeerRow
+import com.yet1other.bit.ui.screens.verify.mono
+import com.yet1other.bit.ui.screens.verify.spelledGroups
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -101,15 +144,16 @@ import org.jetbrains.compose.resources.stringResource
  * bottom, the first one filled (unless it is Cancel), Block in the error colour. [VerifyComponent.dialogSlot] shows
  * the confirm dialog on the scanned phone.
  *
- * The camera is a placeholder frame (dark area with the scan brackets): no preview, no QR decoding and no
- * permission request are wired here, so [VerifyComponent.onCodeScanned] and [VerifyComponent.onCameraResult] are not
- * called from this screen.
+ * The camera is asked for when the page first scans. The page then follows the permission, also when it changes in the system settings.
  */
 @Composable
 internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modifier) {
     val model by component.model.subscribeAsState()
     val dialogSlot by component.dialogSlot.subscribeAsState()
-    val name = verifyPeerName(model.peer)
+    val withCodes = (model.step as? Step.Result)?.withCodes == true
+    val name = if (withCodes) peerNameWithCode(model.peer.name) else peerNameText(model.peer.name)
+    val camera = rememberCameraPermission()
+    CameraAccessEffect(camera, scanning = model.step is Step.Scan, onChanged = component::onCameraChanged)
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize()) {
             FloatingTopBar(
@@ -142,25 +186,64 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
             ) {
                 when (val step = model.step) {
                     is Step.Scan -> {
-                        MethodToggle(mine = false, onSelect = component::onMethodSelected)
-                        ScanStep(step.camera, name, onCompare = component::onCompareClicked)
+                        if (model.canScan) MethodToggle(mine = false, onSelect = component::onMethodSelected)
+                        ScanStep(
+                            camera = step.camera,
+                            name = name,
+                            onText = component::onCodeScanned,
+                            onFailed = { component.onCameraChanged(CameraAccess.Failed) },
+                            onTryAgain = { component.onCameraChanged(CameraAccess.Allowed) },
+                            onOpenSettings = camera::openSettings,
+                            onCompare = component::onCompareClicked,
+                        )
                     }
                     is Step.MyCode -> {
-                        MethodToggle(mine = true, onSelect = component::onMethodSelected)
-                        MyCodeStep(step)
+                        if (model.canScan) MethodToggle(mine = true, onSelect = component::onMethodSelected)
+                        MyCodeStep(step.code)
+                        if (!model.canScan) CompareInstead(component::onCompareClicked)
                     }
-                    is Step.Compare -> CompareStep(step.safetyNumber, name)
+                    is Step.Compare -> CompareStep(step.number, name)
                     is Step.Waiting -> WaitingStep(model.peer, step.checkCode, name)
-                    is Step.Result -> ResultStep(step.result, name)
+                    is Step.Result -> ResultStep(step, name)
                 }
             }
             Actions(model.actions, name, onClick = component::onActionClicked)
         }
+        NotSavedSnackbar(component.notSaved, Modifier.wrapContentSize(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing))
     }
     when (val dialog = dialogSlot.child?.instance) {
-        is VerifyComponent.Dialog.ConfirmCode -> ConfirmCodeDialog(dialog.component)
+        is VerifyComponent.Dialog.ConfirmCode -> key(dialog.component) { ConfirmCodeDialog(dialog.component) }
         null -> Unit
     }
+}
+
+/**
+ * Asks once in the life of the page, and once more when the system took the answer back ("Only this time") and the page came back in a new
+ * process; else it only looks, each time the app comes to the front.
+ */
+@Composable
+internal fun CameraAccessEffect(camera: CameraPermission, scanning: Boolean, onChanged: (CameraAccess) -> Unit) {
+    if (LocalInspectionMode.current) return
+    val scope = rememberCoroutineScope()
+    var asked by rememberSaveable { mutableStateOf(false) }
+    // Before the look below, which then knows that the question is up.
+    LaunchedEffect(camera, scanning) {
+        if (scanning && (!asked || camera.current() == CameraPermission.State.NotAsked)) {
+            asked = true
+            camera.request().toAccess()?.let(onChanged)
+        }
+    }
+    LifecycleResumeEffect(camera) {
+        val look = scope.launch { camera.current().toAccess()?.let(onChanged) }
+        onPauseOrDispose { look.cancel() }
+    }
+}
+
+private fun CameraPermission.State.toAccess(): CameraAccess? = when (this) {
+    CameraPermission.State.NotAsked -> null
+    CameraPermission.State.Allowed -> CameraAccess.Allowed
+    CameraPermission.State.Refused -> CameraAccess.Refused
+    CameraPermission.State.Missing -> CameraAccess.Missing
 }
 
 /** "Verify Sam" (scan, waiting), "My QR code", "Compare safety number"; none on a result. */
@@ -217,25 +300,53 @@ private fun ToggleButtonShapes.still(reduce: Boolean): ToggleButtonShapes =
     if (reduce) ToggleButtonShapes(shape = shape, pressedShape = shape, checkedShape = checkedShape) else this
 
 /**
- * The camera frame (placeholder: no preview here) with the scan brackets and "Point the camera at Sam's QR code.",
- * or, when the camera was refused, the explanation. "Compare safety number instead" under it.
+ * The camera with the scan brackets and "Point the camera at Sam's QR code.", dark until it is allowed, or, when it was refused, the
+ * explanation with the way to the system settings. One that does not open says so. "Compare safety number instead" is always under it.
  */
 @Composable
-private fun ColumnScope.ScanStep(camera: Camera, name: String, onCompare: () -> Unit) {
-    if (camera == Camera.Refused) {
-        CameraRefused(name)
-    } else {
-        CameraFrame(stringResource(Res.string.profile_verify_camera, name))
-        Text(
-            text = stringResource(Res.string.profile_verify_point, name),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+private fun ColumnScope.ScanStep(
+    camera: Camera,
+    name: String,
+    onText: (String) -> Unit,
+    onFailed: () -> Unit,
+    onTryAgain: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCompare: () -> Unit,
+) {
+    when (camera) {
+        Camera.Refused -> CameraOff(
+            title = stringResource(Res.string.profile_verify_camera_off_title),
+            body = stringResource(Res.string.profile_verify_camera_off_body, name),
+            action = stringResource(if (isApplePlatform) Res.string.action_open_settings_ios else Res.string.action_open_settings_android),
+            onAction = onOpenSettings,
         )
+        Camera.Failed -> CameraOff(
+            title = stringResource(Res.string.profile_verify_camera_failed),
+            body = null,
+            action = stringResource(Res.string.profile_verify_try_again),
+            onAction = onTryAgain,
+        )
+        Camera.Asking, Camera.Allowed -> {
+            CameraFrame(stringResource(Res.string.profile_verify_camera, name)) {
+                if (camera == Camera.Allowed && !LocalInspectionMode.current) QrScanner(onText, onFailed, Modifier.fillMaxSize().keepScreenOn())
+            }
+            Text(
+                text = stringResource(Res.string.profile_verify_point, name),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
+    CompareInstead(onCompare)
+}
+
+/** The way that needs no camera and no connection. */
+@Composable
+private fun ColumnScope.CompareInstead(onClick: () -> Unit) {
     TextButton(
-        onClick = onCompare,
+        onClick = onClick,
         shapes = buttonShapes(ButtonDefaults.MinHeight),
         modifier = Modifier.align(Alignment.CenterHorizontally),
     ) {
@@ -245,7 +356,7 @@ private fun ColumnScope.ScanStep(camera: Camera, name: String, onCompare: () -> 
 
 /** 326 dp dark area, extra-large corners, four 40 dp primary-fixed brackets (4 dp, medium outer corner) 63 dp in. */
 @Composable
-private fun CameraFrame(label: String) {
+private fun CameraFrame(label: String, picture: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val bracketColor = colors.primaryFixed
     Box(
@@ -254,7 +365,8 @@ private fun CameraFrame(label: String) {
             .height(326.dp)
             .clip(RoundedCornerShape(AppTokens.Corner.extraLarge))
             .background(colors.scrim)
-            .drawBehind {
+            .drawWithContent {
+                drawContent()
                 val inset = 63.dp.toPx()
                 val arm = 40.dp.toPx()
                 val stroke = 4.dp.toPx()
@@ -284,12 +396,12 @@ private fun CameraFrame(label: String) {
                 contentDescription = label
                 role = Role.Image
             },
-    )
+    ) { picture() }
 }
 
-/** Camera refused: no_photography, "Camera access is off" and how to allow it, in the camera's place. */
+/** No picture: no_photography, why and what to do about it, in the camera's place. */
 @Composable
-private fun CameraRefused(name: String) {
+private fun CameraOff(title: String, body: String?, action: String, onAction: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -307,74 +419,42 @@ private fun CameraRefused(name: String) {
             modifier = Modifier.size(AppTokens.Size.iconLarge),
         )
         Text(
-            text = stringResource(Res.string.profile_verify_camera_off_title),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        Text(
-            text = stringResource(Res.string.profile_verify_camera_off_body, name),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        if (body != null) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        FilledTonalButton(onClick = onAction, shapes = buttonShapes(ButtonDefaults.MinHeight)) {
+            Text(action, textAlign = TextAlign.Center)
+        }
     }
 }
 
 /**
  * Your QR code (248 dp tile), the 30 s line under it (hidden from screen readers; restarts when the code changes,
  * steps once a second under reduce motion), "The code changes every 30 seconds.", your fingerprint in mono and
- * "Friends scan this code to verify you."
+ * "Friends scan this code to verify you." The screen stays on. Without a [code] its places are empty.
  */
 @Composable
-private fun ColumnScope.MyCodeStep(step: Step.MyCode) {
-    val reduce = rememberAppMotion().reduceMotion
-    val remaining = remember(step.qrText) { Animatable(1f) }
-    LaunchedEffect(step.qrText, reduce) {
-        if (reduce) {
-            for (second in QR_SECONDS downTo 0) {
-                remaining.snapTo(second / QR_SECONDS.toFloat())
-                delay(1_000)
-            }
-        } else {
-            remaining.snapTo(1f)
-            remaining.animateTo(0f, tween(QR_SECONDS * 1_000, easing = LinearEasing))
-        }
-    }
-    QrTile(
-        text = step.qrText,
-        description = stringResource(Res.string.profile_verify_qr),
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-    )
-    Column(
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LinearProgressIndicator(
-            progress = { remaining.value },
-            modifier = Modifier.width(248.dp).clearAndSetSemantics { },
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            strokeCap = ProgressIndicatorDefaults.LinearStrokeCap,
-            gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize,
-            drawStopIndicator = {},
-        )
-        Text(
-            text = stringResource(Res.string.profile_verify_qr_changes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-    val fingerprintLabel = stringResource(Res.string.profile_fingerprint_a11y, step.fingerprint.joinToString(", "))
+private fun ColumnScope.MyCodeStep(code: ShownCode?) {
+    RotatingQrCode(code?.qrText, Modifier.align(Alignment.CenterHorizontally))
+    val fingerprintLabel = code?.let { stringResource(Res.string.profile_fingerprint_a11y, spelledGroups(it.fingerprint)) }
     Text(
-        text = step.fingerprint.joinToString(" "),
+        text = (code?.fingerprint ?: List(8) { "0000" }).joinToString(" "),
         style = MaterialTheme.typography.titleMedium.mono(),
+        color = if (code == null) Color.Transparent else Color.Unspecified,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .align(Alignment.CenterHorizontally)
             .widthIn(max = 260.dp)
-            .clearAndSetSemantics { contentDescription = fingerprintLabel },
+            .clearAndSetSemantics { if (fingerprintLabel != null) contentDescription = fingerprintLabel },
     )
     Text(
         text = stringResource(Res.string.profile_verify_friends),
@@ -385,14 +465,36 @@ private fun ColumnScope.MyCodeStep(step: Step.MyCode) {
     )
 }
 
-/** "Compare this number with Sam…", the 12 groups of 5 digits in a box, "60 digits in 12 groups of 5…". */
+/**
+ * "Compare this number with Sam…", the 12 groups of 5 digits in a box, "60 digits in 12 groups of 5…". While it is computed the box has a
+ * loading indicator; without their keys there is only the reason.
+ */
 @Composable
-private fun CompareStep(safetyNumber: List<String>, name: String) {
+private fun ColumnScope.CompareStep(number: SafetyNumberState, name: String) {
+    if (number == SafetyNumberState.NoKeys) {
+        Text(
+            text = stringResource(Res.string.profile_verify_no_keys, name),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     Text(
         text = stringResource(Res.string.profile_verify_compare_body, name),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    val safetyNumber = (number as? SafetyNumberState.Ready)?.groups
+    if (safetyNumber == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 176.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(AppTokens.Corner.large)),
+            contentAlignment = Alignment.Center,
+        ) { AppLoadingIndicator(Modifier.size(32.dp).clearAndSetSemantics { }) }
+        return
+    }
     val label = stringResource(Res.string.profile_verify_safety_a11y, spelledGroups(safetyNumber))
     FlowRow(
         modifier = Modifier
@@ -425,7 +527,7 @@ private fun CompareStep(safetyNumber: List<String>, name: String) {
 
 /** The peer, "Show this code to Sam:", the check code, then the loading indicator and "Waiting for Sam to confirm…". */
 @Composable
-private fun ColumnScope.WaitingStep(peer: VerifyComponent.Peer, checkCode: List<String>, name: String) {
+private fun ColumnScope.WaitingStep(peer: PersonToVerify, checkCode: List<String>?, name: String) {
     VerifyPeerRow(peer, Modifier.fillMaxWidth().padding(top = 16.dp))
     Text(
         text = stringResource(Res.string.profile_verify_show_code, name),
@@ -434,7 +536,7 @@ private fun ColumnScope.WaitingStep(peer: VerifyComponent.Peer, checkCode: List<
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
-    CheckCodeBox(checkCode, Modifier.align(Alignment.CenterHorizontally))
+    CheckCodeBox(checkCode, Modifier.align(Alignment.CenterHorizontally).keepScreenOn())
     Row(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -449,47 +551,90 @@ private fun ColumnScope.WaitingStep(peer: VerifyComponent.Peer, checkCode: List<
     }
 }
 
+/** How a result looks: what went well, what may be somebody else's phone, and what only did not work. */
+private enum class ResultTone { Good, Danger, Failed }
+
+private val VerifyResult.tone: ResultTone
+    get() = when (this) {
+        VerifyResult.VerifiedEachOther, VerifyResult.YouVerified -> ResultTone.Good
+        VerifyResult.TheySawDifferentCode, VerifyResult.CodesDifferent, VerifyResult.Mismatch, VerifyResult.OtherPerson -> ResultTone.Danger
+        VerifyResult.NotACode, VerifyResult.Yours, VerifyResult.NotNear, VerifyResult.TooOld, VerifyResult.NoAnswer, VerifyResult.NotStored,
+        VerifyResult.Blocked, VerifyResult.AnswerTooLate,
+        -> ResultTone.Failed
+    }
+
+private val VerifyResult.icon: DrawableResource
+    get() = when (tone) {
+        ResultTone.Good -> Res.drawable.ic_verified
+        ResultTone.Danger -> if (this == VerifyResult.Mismatch) Res.drawable.ic_error else Res.drawable.ic_gpp_bad
+        ResultTone.Failed -> Res.drawable.ic_info
+    }
+
+/** What happened, and the next step. */
+@Composable
+private fun resultText(step: Step.Result, name: String): Pair<String, String> = when (step.result) {
+    VerifyResult.VerifiedEachOther ->
+        stringResource(Res.string.profile_verify_each_other_title, name) to stringResource(Res.string.profile_verify_each_other_body, name)
+    VerifyResult.TheySawDifferentCode ->
+        stringResource(Res.string.profile_verify_not_verified) to stringResource(Res.string.profile_verify_they_saw_body, name)
+    VerifyResult.CodesDifferent -> stringResource(Res.string.profile_verify_not_verified) to stringResource(
+        if (step.markStays) Res.string.profile_verify_different_stays_body else Res.string.profile_verify_different_body,
+        name,
+    )
+    VerifyResult.YouVerified ->
+        stringResource(Res.string.profile_verify_you_verified_title, name) to stringResource(Res.string.profile_verify_you_verified_body, name)
+    VerifyResult.Mismatch ->
+        stringResource(Res.string.profile_verify_mismatch_title) to stringResource(Res.string.profile_verify_mismatch_body, name)
+    VerifyResult.OtherPerson -> stringResource(Res.string.profile_verify_not_verified) to
+        stringResource(Res.string.profile_verify_other_person_body, step.other?.let { peerNameWithCode(it) }.orEmpty(), name)
+    VerifyResult.NotACode ->
+        stringResource(Res.string.profile_verify_not_a_code_title) to stringResource(Res.string.profile_verify_not_a_code_body, name)
+    VerifyResult.Yours ->
+        stringResource(Res.string.profile_verify_yours_title) to stringResource(Res.string.profile_verify_yours_body, name)
+    VerifyResult.NotNear ->
+        stringResource(Res.string.profile_verify_not_near_title) to stringResource(Res.string.profile_verify_not_near_body, name)
+    VerifyResult.TooOld ->
+        stringResource(Res.string.profile_verify_too_old_title) to stringResource(Res.string.profile_verify_too_old_body, name)
+    VerifyResult.NoAnswer ->
+        stringResource(Res.string.profile_verify_no_answer_title) to stringResource(Res.string.profile_verify_no_answer_body, name)
+    VerifyResult.NotStored ->
+        stringResource(Res.string.profile_verify_not_stored_title) to stringResource(Res.string.profile_verify_not_stored_body, name)
+    VerifyResult.Blocked ->
+        stringResource(Res.string.profile_verify_blocked_title) to stringResource(Res.string.profile_verify_blocked_body, name)
+    VerifyResult.AnswerTooLate ->
+        stringResource(Res.string.profile_verify_late_title) to stringResource(Res.string.profile_verify_late_body, name)
+}
+
 /**
- * The result: a 64 dp circle (verified on primary-container, gpp_bad or error on error-container), the title as a
+ * The result: a 64 dp circle (verified on primary-container, gpp_bad or error on error-container, info on a neutral one), the title as a
  * heading and the body, announced politely. A confirm haptic on success, a reject haptic otherwise.
  */
 @Composable
-private fun ResultStep(result: VerifyResult, name: String) {
+private fun ResultStep(step: Step.Result, name: String) {
     val colors = MaterialTheme.colorScheme
-    val success = result == VerifyResult.VerifiedEachOther || result == VerifyResult.YouVerified
+    val tone = step.result.tone
     val haptics = LocalHapticFeedback.current
-    LaunchedEffect(result) {
-        haptics.performHapticFeedback(if (success) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+    LaunchedEffect(step.result) {
+        haptics.performHapticFeedback(if (tone == ResultTone.Good) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
     }
-    val icon = when (result) {
-        VerifyResult.VerifiedEachOther, VerifyResult.YouVerified -> Res.drawable.ic_verified
-        VerifyResult.TheySawDifferentCode, VerifyResult.CodesDifferent -> Res.drawable.ic_gpp_bad
-        VerifyResult.Mismatch -> Res.drawable.ic_error
+    val [container, content] = when (tone) {
+        ResultTone.Good -> colors.primaryContainer to colors.onPrimaryContainer
+        ResultTone.Danger -> colors.errorContainer to colors.onErrorContainer
+        ResultTone.Failed -> colors.surfaceContainerHighest to colors.onSurfaceVariant
     }
-    val (title, body) = when (result) {
-        VerifyResult.VerifiedEachOther ->
-            stringResource(Res.string.profile_verify_each_other_title, name) to stringResource(Res.string.profile_verify_each_other_body, name)
-        VerifyResult.TheySawDifferentCode ->
-            stringResource(Res.string.profile_verify_not_verified) to stringResource(Res.string.profile_verify_they_saw_body, name)
-        VerifyResult.CodesDifferent ->
-            stringResource(Res.string.profile_verify_not_verified) to stringResource(Res.string.profile_verify_different_body, name)
-        VerifyResult.YouVerified ->
-            stringResource(Res.string.profile_verify_you_verified_title, name) to stringResource(Res.string.profile_verify_you_verified_body, name)
-        VerifyResult.Mismatch ->
-            stringResource(Res.string.profile_verify_mismatch_title) to stringResource(Res.string.profile_verify_mismatch_body, name)
-    }
+    val [title, body] = resultText(step, name)
     Box(
         modifier = Modifier
             .padding(top = 48.dp)
             .size(64.dp)
             .clip(CircleShape)
-            .background(if (success) colors.primaryContainer else colors.errorContainer),
+            .background(container),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = painterResource(icon),
+            painter = painterResource(step.result.icon),
             contentDescription = null,
-            tint = if (success) colors.onPrimaryContainer else colors.onErrorContainer,
+            tint = content,
             modifier = Modifier.size(AppTokens.Size.iconLarge),
         )
     }
@@ -572,45 +717,55 @@ private fun buttonShapes(height: Dp): ButtonShapes {
     return if (rememberAppMotion().reduceMotion) ButtonShapes(shapes.shape, shapes.shape) else shapes
 }
 
-private const val QR_SECONDS = 30
-
 @Composable
-private fun VerifyPreview(state: PreviewVerifyComponent.State, dark: Boolean) {
-    AppTheme(darkTheme = dark) { VerifyContent(PreviewVerifyComponent(state = state)) }
+private fun VerifyPreview(step: Step, dark: Boolean, confirm: Boolean = false) {
+    AppTheme(darkTheme = dark) { VerifyContent(PreviewVerifyComponent(step, confirm)) }
 }
 
 @Preview
 @Composable
-private fun VerifyScanPreview() = VerifyPreview(PreviewVerifyComponent.State.Scan, dark = false)
+private fun VerifyScanPreview() = VerifyPreview(Step.Scan(Camera.Allowed), dark = false)
 
 @Preview
 @Composable
-private fun VerifyScanDarkPreview() = VerifyPreview(PreviewVerifyComponent.State.Scan, dark = true)
+private fun VerifyScanDarkPreview() = VerifyPreview(Step.Scan(Camera.Allowed), dark = true)
 
 @Preview
 @Composable
-private fun VerifyCameraRefusedPreview() = VerifyPreview(PreviewVerifyComponent.State.CameraRefused, dark = false)
+private fun VerifyCameraRefusedPreview() = VerifyPreview(Step.Scan(Camera.Refused), dark = false)
 
 @Preview
 @Composable
-private fun VerifyMyCodePreview() = VerifyPreview(PreviewVerifyComponent.State.MyCode, dark = false)
+private fun VerifyCameraFailedPreview() = VerifyPreview(Step.Scan(Camera.Failed), dark = false)
 
 @Preview
 @Composable
-private fun VerifyCompareDarkPreview() = VerifyPreview(PreviewVerifyComponent.State.Compare, dark = true)
+private fun VerifyMyCodePreview() = VerifyPreview(PreviewVerifyComponent.MY_CODE, dark = false)
 
 @Preview
 @Composable
-private fun VerifyWaitingPreview() = VerifyPreview(PreviewVerifyComponent.State.Waiting, dark = false)
+private fun VerifyCompareDarkPreview() = VerifyPreview(PreviewVerifyComponent.COMPARE, dark = true)
 
 @Preview
 @Composable
-private fun VerifyMismatchDarkPreview() = VerifyPreview(PreviewVerifyComponent.State.Mismatch, dark = true)
+private fun VerifyWaitingPreview() = VerifyPreview(PreviewVerifyComponent.WAITING, dark = false)
 
 @Preview
 @Composable
-private fun VerifySuccessPreview() = VerifyPreview(PreviewVerifyComponent.State.SuccessScan, dark = false)
+private fun VerifyMismatchDarkPreview() = VerifyPreview(Step.Result(VerifyResult.Mismatch), dark = true)
 
 @Preview
 @Composable
-private fun VerifyScannedConfirmPreview() = VerifyPreview(PreviewVerifyComponent.State.ScannedConfirm, dark = false)
+private fun VerifyOtherPersonPreview() = VerifyPreview(Step.Result(VerifyResult.OtherPerson, PreviewVerifyComponent.NINO, withCodes = true), dark = false)
+
+@Preview
+@Composable
+private fun VerifyTooOldDarkPreview() = VerifyPreview(Step.Result(VerifyResult.TooOld), dark = true)
+
+@Preview
+@Composable
+private fun VerifySuccessPreview() = VerifyPreview(Step.Result(VerifyResult.VerifiedEachOther), dark = false)
+
+@Preview
+@Composable
+private fun VerifyScannedConfirmPreview() = VerifyPreview(PreviewVerifyComponent.MY_CODE, dark = false, confirm = true)
