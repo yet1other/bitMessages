@@ -123,6 +123,7 @@ Inner payloads (first byte of the Noise plaintext; all TLV):
 
 **Not on the air: the QR code of verification.** Text, `BM1:` and Base45 of `ver(1) noiseKey(32) signingKey(32) V(16) signature(64)`, 222
 characters. The signature domain is `bitmessage/verify/1`. A reader takes nothing else: another length, version or a trailing byte is no code.
+The check code of the two phones is never sent; how it is computed: ADR-013, amendment.
 
 ## 5.6 Fragmentation
 
@@ -149,7 +150,7 @@ characters. The signature domain is `bitmessage/verify/1`. A reader takes nothin
 | Private text | 4 096 B UTF-8 (fragmented) |
 | Live area text | 500 B (single packet) |
 | Nickname | 32 B; status text 60 B |
-| Group | 16 members (ADR-024), name 48 B |
+| Group | 50 members ([ADR-061](adr/061-groups.md)), name 48 B |
 | Photo | 128 KiB, in parts, relays too ([ADR-049](adr/049-photos-and-files.md)) |
 | File over Bluetooth | 1 MB, direct link only; no relayed file data (ADR-023, ADR-049) |
 | Avatar | 8 KiB |
