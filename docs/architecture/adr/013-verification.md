@@ -43,9 +43,14 @@ Idea sources: Signal safety numbers (numeric fingerprint), bitchat QR verificati
 - **The scanning phone** is verified only by the confirm; the other one when its user taps "Codes match" and it is stored. If the confirm never
   arrives, one side is verified and the other sees "no answer" and scans again; a verified peer can be asked again.
 - **LINK_BIND** goes once on every direct link as soon as a session with that neighbor stands, and again after a new link or a new session. The
-  receiver compares it with the nonce of the LINK_HELLO it sent or got **on the link the packet came in on**; which of the two is written down in
-  05 with the implementation.
+  sender puts in the nonce of the LINK_HELLO it **got** on that link; the receiver compares it with the one it **sent** on the link the packet came
+  in on, with `hops == 0`. So what comes back is always the checker's own fresh random value.
 - **Stored:** when the peer was verified (`verified_at`), a migration. It holds for the keys, and the id comes from the keys, so a new identity is a new
   person and never verified. Blocking keeps it. A blocked peer cannot verify and is not told.
 - **Safety number:** needs only stored keys, no connection. Confirming it is told to nobody.
 - **Not in this step:** the favorite flag, pairing for fast transfer, scanning a stranger's code to open a chat before there is a session.
+- **Reading the code (Ruslan, 2026-12-26):** Android with CameraX and zxing-cpp (about 0.5 MB on a phone, both Apache-2.0, offline, no Google services);
+  iOS with the system's own scanner. Not ZXing for Java, which is in maintenance mode, and not ML Kit, which is closed. zxing-cpp is C++ and sees
+  pictures from strangers, so it is limited to QR codes, stays on its newest version, and what it gives is untrusted text until our strict codec took it.
+  Drawing stays with qrose. Pictures of the camera are never stored.
+- **CAMERA in the Android manifest** changes the photo camera of a chat: it has to ask for the permission first.
