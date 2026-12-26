@@ -207,6 +207,10 @@ class SettingsAvatarTest {
         override suspend fun setLiveHistory(history: LiveHistory) = Unit
         override val meshOn = MutableStateFlow(true)
         override suspend fun setMeshOn(on: Boolean) = Unit
+        override val backgroundMesh = MutableStateFlow(true)
+        override suspend fun setBackgroundMesh(on: Boolean) {
+            backgroundMesh.value = on
+        }
         override val about = AboutInfo("1.0", 1)
     }
 }
