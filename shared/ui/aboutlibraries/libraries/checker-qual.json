@@ -1,0 +1,7 @@
+{
+  "uniqueId": "org.checkerframework:checker-qual",
+  "licenses": [
+    "mit-checker-qual"
+  ],
+  "description": "Copyright 2004-present by the Checker Framework developers"
+}

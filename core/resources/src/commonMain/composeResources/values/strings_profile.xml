@@ -124,8 +124,8 @@
     <string name="profile_confirm_match">Codes match</string>
     <!-- Verify: results without an answer. 1: the peer's name; in the first one 1: whose code it was, 2: the peer's name. -->
     <string name="profile_verify_other_person_body">This is the code of %1$s, not of %2$s. This may not be %2$s’s phone. Nobody was marked as verified.</string>
-    <string name="profile_verify_not_a_code_title">This is not a BitMessage code</string>
-    <string name="profile_verify_not_a_code_body">Ask %1$s to open Settings, then My QR code, and scan that code. If it does not work, update BitMessage on both phones.</string>
+    <string name="profile_verify_not_a_code_title">This is not a bitMessages code</string>
+    <string name="profile_verify_not_a_code_body">Ask %1$s to open Settings, then My QR code, and scan that code. If it does not work, update bitMessages on both phones.</string>
     <string name="profile_verify_yours_title">This is your own code</string>
     <string name="profile_verify_yours_body">Scan the code on %1$s’s phone.</string>
     <string name="profile_verify_not_near_title">The phones are not connected</string>

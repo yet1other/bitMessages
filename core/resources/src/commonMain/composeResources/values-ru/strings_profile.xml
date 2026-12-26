@@ -117,8 +117,8 @@
     <string name="profile_confirm_match">Коды совпадают</string>
     <!-- Проверка: результаты без ответа. 1: имя; в первой строке 1: чей это код, 2: имя собеседника. -->
     <string name="profile_verify_other_person_body">Это код другого человека: %1$s. Возможно, это не телефон собеседника (%2$s). Никто не отмечен как проверенный.</string>
-    <string name="profile_verify_not_a_code_title">Это не код BitMessage</string>
-    <string name="profile_verify_not_a_code_body">Попросите собеседника (%1$s) открыть «Настройки», затем «Мой QR-код», и отсканируйте этот код. Если не поможет, обновите BitMessage на обоих телефонах.</string>
+    <string name="profile_verify_not_a_code_title">Это не код bitMessages</string>
+    <string name="profile_verify_not_a_code_body">Попросите собеседника (%1$s) открыть «Настройки», затем «Мой QR-код», и отсканируйте этот код. Если не поможет, обновите bitMessages на обоих телефонах.</string>
     <string name="profile_verify_yours_title">Это ваш собственный код</string>
     <string name="profile_verify_yours_body">Отсканируйте код на телефоне собеседника (%1$s).</string>
     <string name="profile_verify_not_near_title">Телефоны не соединены</string>

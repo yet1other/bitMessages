@@ -34,6 +34,11 @@ kotlin {
             implementation(libs.androidx.navigationevent)
             // The system photo picker.
             implementation(libs.androidx.activity.compose)
+            // The QR scanner (ADR-013). iOS has both in the system.
+            implementation(libs.camerax.camera2)
+            implementation(libs.camerax.lifecycle)
+            implementation(libs.camerax.compose)
+            implementation(libs.zxingCpp)
         }
         iosMain.dependencies {
             // IosApp creates the platform radio (Blue Falcon) and hands it to AppRoot.

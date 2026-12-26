@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,10 +43,14 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,10 +73,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.Camera
+import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.CameraAccess
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.Method
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.SafetyNumberState
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent.ShownCode
@@ -82,6 +90,8 @@ import com.yet1other.bit.resources.*
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
+import com.yet1other.bit.resources.action_open_settings_android
+import com.yet1other.bit.resources.action_open_settings_ios
 import com.yet1other.bit.resources.ic_info
 import com.yet1other.bit.resources.profile_verify_blocked_body
 import com.yet1other.bit.resources.profile_verify_blocked_title
@@ -102,17 +112,22 @@ import com.yet1other.bit.resources.profile_verify_too_old_title
 import com.yet1other.bit.resources.profile_verify_yours_body
 import com.yet1other.bit.resources.profile_verify_yours_title
 import com.yet1other.bit.ui.common.AppLoadingIndicator
+import com.yet1other.bit.ui.common.CameraPermission
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.FloatingTopBar
 import com.yet1other.bit.ui.common.NotSavedSnackbar
+import com.yet1other.bit.ui.common.QrScanner
+import com.yet1other.bit.ui.common.isApplePlatform
 import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
+import com.yet1other.bit.ui.common.rememberCameraPermission
 import com.yet1other.bit.ui.screens.verify.CheckCodeBox
 import com.yet1other.bit.ui.screens.verify.ConfirmCodeDialog
 import com.yet1other.bit.ui.screens.verify.RotatingQrCode
 import com.yet1other.bit.ui.screens.verify.VerifyPeerRow
 import com.yet1other.bit.ui.screens.verify.mono
 import com.yet1other.bit.ui.screens.verify.spelledGroups
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -125,15 +140,15 @@ import org.jetbrains.compose.resources.stringResource
  * bottom, the first one filled (unless it is Cancel), Block in the error colour. [VerifyComponent.dialogSlot] shows
  * the confirm dialog on the scanned phone.
  *
- * The camera is a placeholder frame (dark area with the scan brackets): no preview, no QR decoding and no
- * permission request are wired here, so [VerifyComponent.onCodeScanned] and [VerifyComponent.onCameraResult] are not
- * called from this screen.
+ * The camera is asked for when the page first scans. The page then follows the permission, also when it changes in the system settings.
  */
 @Composable
 internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modifier) {
     val model by component.model.subscribeAsState()
     val dialogSlot by component.dialogSlot.subscribeAsState()
     val name = peerNameText(model.peer.name)
+    val camera = rememberCameraPermission()
+    CameraAccessEffect(camera, scanning = model.step is Step.Scan, onChanged = component::onCameraChanged)
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize()) {
             FloatingTopBar(
@@ -167,7 +182,14 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
                 when (val step = model.step) {
                     is Step.Scan -> {
                         if (model.canScan) MethodToggle(mine = false, onSelect = component::onMethodSelected)
-                        ScanStep(step.camera, name, onCompare = component::onCompareClicked)
+                        ScanStep(
+                            camera = step.camera,
+                            name = name,
+                            onText = component::onCodeScanned,
+                            onFailed = { component.onCameraChanged(CameraAccess.Missing) },
+                            onOpenSettings = camera::openSettings,
+                            onCompare = component::onCompareClicked,
+                        )
                     }
                     is Step.MyCode -> {
                         if (model.canScan) MethodToggle(mine = true, onSelect = component::onMethodSelected)
@@ -186,6 +208,32 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
         is VerifyComponent.Dialog.ConfirmCode -> ConfirmCodeDialog(dialog.component)
         null -> Unit
     }
+}
+
+/** Asks once in the life of the page; else it only looks, each time the app comes to the front. */
+@Composable
+private fun CameraAccessEffect(camera: CameraPermission, scanning: Boolean, onChanged: (CameraAccess) -> Unit) {
+    if (LocalInspectionMode.current) return
+    val scope = rememberCoroutineScope()
+    var asked by rememberSaveable { mutableStateOf(false) }
+    // Before the look below, which then knows that the question is up.
+    LaunchedEffect(camera, scanning) {
+        if (scanning && !asked) {
+            asked = true
+            camera.request().toAccess()?.let(onChanged)
+        }
+    }
+    LifecycleResumeEffect(camera) {
+        val look = scope.launch { camera.current().toAccess()?.let(onChanged) }
+        onPauseOrDispose { look.cancel() }
+    }
+}
+
+private fun CameraPermission.State.toAccess(): CameraAccess? = when (this) {
+    CameraPermission.State.NotAsked -> null
+    CameraPermission.State.Allowed -> CameraAccess.Allowed
+    CameraPermission.State.Refused -> CameraAccess.Refused
+    CameraPermission.State.Missing -> CameraAccess.Missing
 }
 
 /** "Verify Sam" (scan, waiting), "My QR code", "Compare safety number"; none on a result. */
@@ -242,15 +290,24 @@ private fun ToggleButtonShapes.still(reduce: Boolean): ToggleButtonShapes =
     if (reduce) ToggleButtonShapes(shape = shape, pressedShape = shape, checkedShape = checkedShape) else this
 
 /**
- * The camera frame (placeholder: no preview here) with the scan brackets and "Point the camera at Sam's QR code.",
- * or, when the camera was refused, the explanation. "Compare safety number instead" under it.
+ * The camera with the scan brackets and "Point the camera at Sam's QR code.", dark until it is allowed, or, when it was refused, the
+ * explanation with the way to the system settings. "Compare safety number instead" under it.
  */
 @Composable
-private fun ColumnScope.ScanStep(camera: Camera, name: String, onCompare: () -> Unit) {
+private fun ColumnScope.ScanStep(
+    camera: Camera,
+    name: String,
+    onText: (String) -> Unit,
+    onFailed: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCompare: () -> Unit,
+) {
     if (camera == Camera.Refused) {
-        CameraRefused(name)
+        CameraRefused(name, onOpenSettings)
     } else {
-        CameraFrame(stringResource(Res.string.profile_verify_camera, name))
+        CameraFrame(stringResource(Res.string.profile_verify_camera, name)) {
+            if (camera == Camera.Allowed && !LocalInspectionMode.current) QrScanner(onText, onFailed, Modifier.fillMaxSize().keepScreenOn())
+        }
         Text(
             text = stringResource(Res.string.profile_verify_point, name),
             style = MaterialTheme.typography.bodyLarge,
@@ -270,7 +327,7 @@ private fun ColumnScope.ScanStep(camera: Camera, name: String, onCompare: () -> 
 
 /** 326 dp dark area, extra-large corners, four 40 dp primary-fixed brackets (4 dp, medium outer corner) 63 dp in. */
 @Composable
-private fun CameraFrame(label: String) {
+private fun CameraFrame(label: String, picture: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val bracketColor = colors.primaryFixed
     Box(
@@ -279,7 +336,8 @@ private fun CameraFrame(label: String) {
             .height(326.dp)
             .clip(RoundedCornerShape(AppTokens.Corner.extraLarge))
             .background(colors.scrim)
-            .drawBehind {
+            .drawWithContent {
+                drawContent()
                 val inset = 63.dp.toPx()
                 val arm = 40.dp.toPx()
                 val stroke = 4.dp.toPx()
@@ -309,12 +367,12 @@ private fun CameraFrame(label: String) {
                 contentDescription = label
                 role = Role.Image
             },
-    )
+    ) { picture() }
 }
 
 /** Camera refused: no_photography, "Camera access is off" and how to allow it, in the camera's place. */
 @Composable
-private fun CameraRefused(name: String) {
+private fun CameraRefused(name: String, onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -342,6 +400,9 @@ private fun CameraRefused(name: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        FilledTonalButton(onClick = onOpenSettings, shapes = buttonShapes(ButtonDefaults.MinHeight)) {
+            Text(stringResource(if (isApplePlatform) Res.string.action_open_settings_ios else Res.string.action_open_settings_android), textAlign = TextAlign.Center)
+        }
     }
 }
 
