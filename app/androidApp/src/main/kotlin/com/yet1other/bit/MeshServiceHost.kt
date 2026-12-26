@@ -12,7 +12,9 @@ import com.yet1other.bit.service.MeshSystemStart
 import com.yet1other.bit.service.RadioStateReporter
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +60,8 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
         wiping = { follower.stoppedForWipe },
         permitted = { app.bluetooth.permission.value == BluetoothPermission.Granted },
         meshOn = { app.graph.settingsRepository.meshOn.first() },
+        // The graph exists once appReady said so.
+        backgroundMesh = flow { emitAll(app.graph.settingsRepository.backgroundMesh) },
         identityReady = { app.graph.identityRepository.state.first { it !is IdentityState.Loading } is IdentityState.Ready },
         meshRunning = { app.graph.meshRuntime.mode.first { it in SETTLED } == RuntimeMode.Foreground },
     )
@@ -127,7 +131,10 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     }
 
     private companion object {
-        /** The modes a starting mesh ends in; Stopped is the mode before it starts. */
+        /**
+         * The modes a starting mesh ends in. Stopped is the mode before it starts, also after a stop in this process; a wait that a stop
+         * overtakes ends in [MeshSystemStart], with the setting or its time limit.
+         */
         val SETTLED = setOf(RuntimeMode.Foreground, RuntimeMode.NoIdentity, RuntimeMode.Locked, RuntimeMode.Failed)
     }
 }
