@@ -7,6 +7,7 @@ import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.transport.frame.ControlFrame
 import com.yet1other.bit.transport.frame.Segments
 import com.yet1other.bit.transport.link.DefaultLinkManager
+import com.yet1other.bit.transport.link.LinkEvent
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.radio.RadioDeviceRef
 import dev.bluefalcon.core.BluetoothManagerState
@@ -247,5 +248,50 @@ class StopAdvertisingTest {
         advanceTimeBy(1_000)
         assertEquals(2, server.starts)
         assertEquals(PeripheralManagerState.Running, server.state.value)
+    }
+
+    // Our own connection as the central: a hang-up that runs before it is up finds nothing to end.
+
+    @Test
+    fun aConnectionThatComesUpAfterItsHangUpIsHungUp() = runTest {
+        val engine = FakeEngine(backgroundScope) { currentTime }.apply { appRunning = true }
+        val radio = BlueFalconRadio(engine, FakeServer(), backgroundScope, engineDiscoversOnConnect = true, clock = { currentTime })
+        runCurrent()
+
+        radio.connect(REMOTE)
+        advanceTimeBy(FakeEngine.CONNECT_MS / 2)
+        radio.disconnect(REMOTE)
+        advanceTimeBy(1_000)
+
+        assertEquals(1, engine.connections.size, "the connection did not come up: the test shows nothing")
+        assertEquals(listOf(engine.connections.single().first), engine.connections.map { it.second }, "nobody hung it up")
+    }
+
+    @Test
+    fun aStopHangsUpOurConnectionWhicheverCommandRunsFirst() = runTest {
+        for (reversed in listOf(false, true)) {
+            val order = Reordering(StandardTestDispatcher(testScheduler))
+            val radioScope = CoroutineScope(backgroundScope.coroutineContext + order)
+            val engine = FakeEngine(backgroundScope) { currentTime }.apply { appRunning = true }
+            val radio = BlueFalconRadio(engine, FakeServer(), radioScope, engineDiscoversOnConnect = true, clock = { currentTime })
+            val links = DefaultLinkManager(PeerId(1), radio, backgroundScope, MonotonicClock { currentTime }, RandomBytes { ByteArray(it) { 0x40 } })
+            links.start()
+            runCurrent()
+
+            order.holding = reversed // the hang-up then runs before the connect it is for
+            links.offer(LinkEvent.Discovered(REMOTE, currentTime))
+            links.stop()
+            runCurrent()
+            order.release()
+            advanceTimeBy(1_000)
+
+            assertFalse(links.state.value.running)
+            assertTrue(engine.connections.none { it.second == null }, "reversed: $reversed, still connected: ${engine.connections}")
+            if (reversed) assertEquals(1, engine.connections.size, "the connection did not come up: the test shows nothing")
+        }
+    }
+
+    private companion object {
+        val REMOTE = RadioDeviceRef.Remote(FakeEngine.REMOTE)
     }
 }
