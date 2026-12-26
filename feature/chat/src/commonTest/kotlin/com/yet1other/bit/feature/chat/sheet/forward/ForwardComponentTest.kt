@@ -28,8 +28,8 @@ import com.yet1other.bit.domain.saved.SavedItem
 import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.saved.SavedSummary
 import com.yet1other.bit.domain.storage.NotStoredException
-import com.yet1other.bit.feature.chat.TestHistory
 import com.yet1other.bit.feature.chat.ChatComponent
+import com.yet1other.bit.feature.chat.TestHistory
 import com.yet1other.bit.feature.chat.sheet.forward.ForwardComponent.Output
 import com.yet1other.bit.feature.chat.sheet.forward.ForwardComponent.TargetKind
 import com.yet1other.bit.feature.chat.sheet.forward.ForwardComponent.TargetReach
@@ -143,6 +143,21 @@ class ForwardComponentTest {
         return DefaultForwardComponentFactory(chats, TestHistory { messages }, saved, sender)(
             DefaultComponentContext(lifecycle), from, keys.map(::MessageKey),
         ) { outputs += it }
+    }
+
+    @Test
+    fun somebodyBlockedAfterTheyWereTickedGetsNothing() {
+        val peer = Peer(
+            PeerId(0x62A4_0000_0000_0003), "Nino", Avatar.Shape(0, 0), verified = false, favorite = false, blocked = true, lastSeen = null, known = true,
+        )
+        val forward = forward(listOf("a"))
+        forward.onTargetClicked(nino)
+        forward.onTargetClicked(levan)
+        summaries.value = summaries.value.map { if (it.id == nino) it.copy(peer = peer) else it }
+        assertEquals(listOf(levan), forward.model.value.targets.filter { it.checked }.map { it.chat })
+
+        forward.onSendClicked()
+        assertEquals(listOf(levan), sent.map { it.first })
     }
 
     @Test

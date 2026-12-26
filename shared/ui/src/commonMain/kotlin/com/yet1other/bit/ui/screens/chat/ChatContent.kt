@@ -126,6 +126,7 @@ import com.yet1other.bit.ui.screens.chat.component.ChatComposer
 import com.yet1other.bit.ui.screens.chat.component.ChatEmpty
 import com.yet1other.bit.ui.screens.chat.component.ChatSearchBar
 import com.yet1other.bit.ui.screens.chat.component.ChatTopBar
+import com.yet1other.bit.ui.screens.chat.component.ComposerPlace
 import com.yet1other.bit.ui.screens.chat.component.DaySeparator
 import com.yet1other.bit.ui.screens.chat.component.EmojiPanel
 import com.yet1other.bit.ui.screens.chat.component.FloatingDayPill
@@ -339,7 +340,8 @@ fun ChatContent(component: ChatComponent, modifier: Modifier = Modifier, showBac
                                 // An edit closes the attach section by itself, and its keyboard is on the way: the composer waits there.
                                 val editing = model.composer.editing != null
                                 remember(editing) { if (editing && panel == null && belowComposer.open) belowComposer.awaitKeyboard() }
-                                ChatComposer(
+                                // Whom the text would go to, and whether that is allowed, is not known yet.
+                                if (model.kind == null) ComposerPlace() else ChatComposer(
                                     composer = model.composer,
                                     words = words,
                                     peerName = peerName,
@@ -734,7 +736,7 @@ private fun MessageList(
                         onLongPress = { component.onMessageLongPressed(item.key) },
                         onReply = { component.onMessageSwiped(item.key) },
                         onQuoteClick = { component.onQuoteClicked(item.key) },
-                        onReactionClick = { emoji -> component.onReactionClicked(item.key, emoji) },
+                        onReactionClick = { emoji: String -> component.onReactionClicked(item.key, emoji) }.takeIf { model.canReact },
                         onMoreReactionsClick = { component.onMoreReactionsClicked(item.key) },
                         onSendAgainClick = { component.onSendAgainClicked(item.key) },
                         onVoiceClick = { component.onVoiceClicked(item.key) },

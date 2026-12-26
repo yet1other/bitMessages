@@ -11,6 +11,7 @@ import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import com.yet1other.bit.common.AppDispatchers
+import com.yet1other.bit.common.decompose.coroutineScope
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.domain.audio.EncodedVoice
 import com.yet1other.bit.domain.chat.ChatEntry
@@ -409,11 +410,12 @@ class ChatComponentTest {
                 PreviewSendFileComponent(onOutput = onOutput)
             },
             files = ChatFiles(repository, ChatOpener(repository, AppDispatchers()), AppDispatchers(io = Dispatchers.Unconfined)),
-            blockPeer = BlockPeerComponent.Factory { _, peer, nickname, onOutput ->
+            blockPeer = BlockPeerComponent.Factory { context, peer, nickname, onOutput ->
+                // As the real one: it stores in its own scope, which ends with the dialog.
+                val scope = context.coroutineScope()
                 PreviewBlockPeerComponent(PeerName(nickname, peer.code)) { output ->
                     if (output != BlockPeerComponent.Output.Blocked) return@PreviewBlockPeerComponent onOutput(output)
-                    val stored = runBlocking { blocks.block(peer) }
-                    onOutput(if (stored) output else BlockPeerComponent.Output.NotSaved)
+                    scope.launch { onOutput(if (blocks.block(peer)) output else BlockPeerComponent.Output.NotSaved) }
                 }
             },
         )(context, ChatId(1)) { outputs += it }
@@ -448,6 +450,50 @@ class ChatComponentTest {
         privateHeader.value = privateHeader.value.copy(peer = null)
         chat.onMoreClicked()
         assertTrue(ChatMenuComponent.ChatMenuItem.Block !in chat.chatMenu().model.value.items, "nobody is known behind the code")
+    }
+
+    @Test
+    fun theHeaderSaysBlockedBeforeTheBlockReturns() {
+        privateHeader.value = privateHeader.value.copy(peer = sam)
+        val gate = CompletableDeferred<Unit>()
+        blocks.gate = gate
+        val chat = chat()
+        val notices = noticesOf(chat)
+        chat.onMoreClicked()
+        chat.chatMenu().onItemClicked(ChatMenuComponent.ChatMenuItem.Block)
+        assertNotNull(chat.blockDialog()).onBlockClicked()
+
+        assertNull(chat.blockDialog())
+        assertTrue(chat.model.value.composer.blocked)
+        gate.complete(Unit)
+        assertNull(chat.blockDialog())
+        assertEquals(emptyList(), notices)
+        assertEquals(listOf(sam.id to true), blocks.asked)
+    }
+
+    @Test
+    fun whatWasOpenIsRestoredAndClosesWhenTheHeaderSaysBlocked() {
+        val open = listOf<Pair<(ChatComponent) -> Unit, (ChatComponent) -> Any?>>(
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")) } to { it.menuSlot.value.child },
+            { it: ChatComponent -> it.onEmojiPanelClicked() } to { it.panelSlot.value.child },
+            { it: ChatComponent -> it.onAttachClicked(emptyList()) } to { it.panelSlot.value.child },
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")); it.messageMenu().onMoreReactionsClicked() } to { it.sheetSlot.value.child },
+            { it: ChatComponent -> it.onMessageClicked(MessageKey("b")); it.messageMenu().onActionClicked(MessageMenuComponent.MessageAction.Delete) } to { it.dialogSlot.value.child },
+        )
+        for ((index, step) in open.withIndex()) {
+            headerLate = MutableStateFlow(privateHeader.value.copy(peer = sam))
+            val state = StateKeeperDispatcher()
+            val first = chat(DefaultComponentContext(lifecycle, state, InstanceKeeperDispatcher(), BackDispatcher()))
+            step.first(first)
+            assertNotNull(step.second(first), "$index")
+
+            val header = MutableStateFlow<ChatHeader?>(null)
+            headerLate = header
+            val again = chat(DefaultComponentContext(lifecycle, StateKeeperDispatcher(state.save()), InstanceKeeperDispatcher(), BackDispatcher()))
+            assertNotNull(step.second(again), "$index, restored")
+            header.value = privateHeader.value.copy(peer = sam.copy(blocked = true))
+            assertNull(step.second(again), "$index, blocked")
+        }
     }
 
     @Test

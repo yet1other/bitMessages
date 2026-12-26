@@ -108,6 +108,8 @@ interface SearchComponent {
         val file: String? = null,
         /** Characters of [file] that matched, when nothing before it did. */
         val fileMatch: IntRange? = null,
+        /** You blocked them: "Blocked" stands in place of [line], as on Chats and People. */
+        val blocked: Boolean = false,
     )
 
     sealed interface Output {

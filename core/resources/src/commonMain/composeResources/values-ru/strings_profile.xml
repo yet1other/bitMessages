@@ -44,7 +44,7 @@
     <string name="profile_unblock">Разблокировать: %1$s</string>
     <string name="profile_menu_unpair">Отменить сопряжение</string>
     <string name="profile_block_title">Заблокировать: %1$s?</string>
-    <string name="profile_block_body">%1$s не сможет писать вам и не узнает об этом. То, что ещё ждёт отправки, не уйдёт. Но будет видно, что ваш телефон рядом. Разблокировать можно в Настройках, раздел «Конфиденциальность».</string>
+    <string name="profile_block_body">%1$s не сможет писать вам и не узнает об этом. То, что ещё ждёт отправки, не уйдёт. Но ваше имя и то, что телефон рядом, по-прежнему будет видно. Разблокировать можно в Настройках, раздел «Конфиденциальность».</string>
     <string name="block_done">Заблокировано: %1$s</string>
     <string name="profile_block_confirm">Заблокировать</string>
 

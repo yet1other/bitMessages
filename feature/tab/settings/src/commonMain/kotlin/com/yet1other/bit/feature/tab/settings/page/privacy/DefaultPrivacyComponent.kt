@@ -73,8 +73,6 @@ internal class DefaultPrivacyComponent(
 
     override fun onBackClicked() = onOutput(PrivacyComponent.Output.Back)
 
-    override fun onSheetDismissed() = sheetNavigation.dismiss()
-
     @Serializable
     private sealed interface SheetConfig {
         @Serializable

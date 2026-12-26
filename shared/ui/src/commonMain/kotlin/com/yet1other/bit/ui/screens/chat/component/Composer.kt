@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +74,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yet1other.bit.domain.chat.MessageKey
 import com.yet1other.bit.feature.chat.ChatComponent.Body
 import com.yet1other.bit.feature.chat.ChatComponent.Composer
@@ -532,6 +532,12 @@ internal fun ByteCounter(counter: Counter, tooLong: String, hint: String? = null
             color = if (counter.over) colors.error else colors.onSurfaceVariant,
         )
     }
+}
+
+/** The room of the composer, empty: before the chat's header is known. */
+@Composable
+internal fun ComposerPlace() {
+    FloatingComposerBar(windowInsets = WindowInsets(0)) { Spacer(Modifier.height(AppTokens.Size.composerField)) }
 }
 
 /** "You blocked Sam": in place of the composer, with Unblock (tonal, small); Unblock is under the text where it leaves no room for it. */

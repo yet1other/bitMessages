@@ -106,6 +106,7 @@ class ChatStoreTest {
     private var typingMostInFlight = 0
     private var readAsked = 0
     private var againAsked = 0
+    private var filesAsked = 0
 
     /** No room left on the phone: every write throws and stores nothing. */
     private var full = false
@@ -160,6 +161,12 @@ class ChatStoreTest {
             againAsked++
             room()
             return SendResult.Committed
+        }
+        override suspend fun acceptFile(chat: ChatId, key: MessageKey) {
+            filesAsked++
+        }
+        override suspend fun cancelFile(chat: ChatId, key: MessageKey) {
+            filesAsked++
         }
         override suspend fun messageDetails(chat: ChatId, key: MessageKey): MessageDetails? = null
         override suspend fun editText(chat: ChatId, key: MessageKey, text: String): EditResult {
@@ -238,7 +245,7 @@ class ChatStoreTest {
 
         val model = store.state.toModel(TimeZone.UTC, NOW)
         assertTrue(model.composer.blocked)
-        assertFalse(model.composer.canSend || model.composer.canAttach || model.canReply || model.typing)
+        assertFalse(model.composer.canSend || model.composer.canAttach || model.canReply || model.canReact || model.typing)
         assertEquals(ChatComponent.Voice.None, model.composer.voice)
         assertEquals(ChatComponent.Reach.OutOfRange(lastSeen = null), model.reach)
         assertNull(store.state.editing)
@@ -249,9 +256,11 @@ class ChatStoreTest {
         store.accept(ChatStore.Intent.ToggleReaction(MessageKey("a"), "\uD83D\uDC4D"))
         store.accept(ChatStore.Intent.StartEdit(MessageKey("b")))
         store.accept(ChatStore.Intent.SendAgain(MessageKey("b")))
+        store.accept(ChatStore.Intent.AcceptFile(MessageKey("a")))
+        store.accept(ChatStore.Intent.CancelFile(MessageKey("a")))
         store.accept(ChatStore.Intent.Delete(listOf(MessageKey("b")), forEveryone = true))
         assertEquals(listOf<ChatStore.Label>(ChatStore.Label.DeleteRefused), labels)
-        assertEquals(0, sent.size + reacted.size + againAsked + deleted.size)
+        assertEquals(0, filesAsked + sent.size + reacted.size + againAsked + deleted.size)
         assertNull(store.state.editing)
 
         store.accept(ChatStore.Intent.Delete(listOf(MessageKey("b")), forEveryone = false))
@@ -261,6 +270,27 @@ class ChatStoreTest {
         assertFalse(store.state.toModel(TimeZone.UTC, NOW).composer.blocked)
         assertEquals("half a th" to MessageKey("a"), store.state.text to store.state.replyTo)
         assertTrue(store.state.canSend)
+    }
+
+    @Test
+    fun aNoteRecordedWhenTheBlockCameIsNotSent() {
+        header.value = header.value?.copy(peer = sam.copy(blocked = true))
+        store.accept(ChatStore.Intent.SendVoice("draft-x"))
+
+        assertEquals(0, voicesSent.size)
+        assertEquals(listOf("draft-x"), voiceDrafts.deleted)
+    }
+
+    @Test
+    fun beforeTheHeaderIsKnownNothingCanBeWritten() {
+        header.value = null
+        store.type("hi")
+
+        val model = store.state.toModel(TimeZone.UTC, NOW)
+        assertNull(model.kind, "no composer is drawn")
+        assertFalse(model.composer.canSend || model.composer.canAttach || model.canReact)
+        store.accept(ChatStore.Intent.Send)
+        assertEquals(0, sent.size)
     }
 
     @Test

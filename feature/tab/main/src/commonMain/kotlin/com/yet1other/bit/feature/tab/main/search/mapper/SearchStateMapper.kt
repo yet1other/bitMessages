@@ -128,6 +128,7 @@ private fun ChatSummary.toHit(
     photo = last?.photo == true,
     file = last?.file,
     fileMatch = fileMatch,
+    blocked = peer?.blocked == true,
 )
 
 /** "0:12", rounded up as on the Chats row (ChatsStateMapper). */

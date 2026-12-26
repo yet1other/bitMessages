@@ -799,6 +799,7 @@ class PreviewChatComponent(
             hasMenu = can.hasMenu,
             canSelect = can.canSelect,
             canReply = !blocked && can.canReply,
+            canReact = !blocked && can.canReact,
             items = itemsOf(messages),
             place = place,
             composer = Composer(

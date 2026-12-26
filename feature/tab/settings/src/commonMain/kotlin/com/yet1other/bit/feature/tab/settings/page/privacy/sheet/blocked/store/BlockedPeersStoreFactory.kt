@@ -8,6 +8,8 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.yet1other.bit.domain.peer.BlockRepository
 import com.yet1other.bit.domain.peer.PeerId
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The list follows what is stored, so it never shows a change that was not saved. */
@@ -28,6 +30,9 @@ internal class BlockedPeersStoreFactory(
     private inner class ExecutorImpl :
         CoroutineExecutor<BlockedPeersStore.Intent, BlockedPeersStore.Action, BlockedPeersStore.State, BlockedPeersStore.Msg, BlockedPeersStore.Label>() {
 
+        /** Runs for [UNBLOCK_PAUSE_MS] after a tap: a second one falls on the row that took the place of the first. */
+        private var pause: Job? = null
+
         override fun executeAction(action: BlockedPeersStore.Action) {
             when (action) {
                 BlockedPeersStore.Action.Observe -> scope.launch { blocks.blocked.collect { dispatch(BlockedPeersStore.Msg.Loaded(it)) } }
@@ -44,8 +49,9 @@ internal class BlockedPeersStoreFactory(
         }
 
         private fun unblock(id: PeerId) {
-            // A second tap while the row leaves.
+            if (pause?.isActive == true) return
             val peer = state().blocked?.firstOrNull { it.peer.id == id }?.peer ?: return
+            pause = scope.launch { delay(UNBLOCK_PAUSE_MS) }
             scope.launch {
                 publish(if (blocks.unblock(id)) BlockedPeersStore.Label.Unblocked(peer) else BlockedPeersStore.Label.NotSaved)
             }
@@ -59,3 +65,6 @@ internal class BlockedPeersStoreFactory(
             }
     }
 }
+
+/** Two taps in a row are over by then, and somebody who goes down the list does not wait for it. */
+private const val UNBLOCK_PAUSE_MS = 500L

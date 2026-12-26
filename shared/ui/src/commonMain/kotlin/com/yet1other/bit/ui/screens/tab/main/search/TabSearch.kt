@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -57,10 +58,12 @@ import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.chat_body_needs_update
 import com.yet1other.bit.resources.home_preview_voice
 import com.yet1other.bit.resources.ic_arrow_back
+import com.yet1other.bit.resources.ic_block
 import com.yet1other.bit.resources.ic_close
 import com.yet1other.bit.resources.ic_history
 import com.yet1other.bit.resources.ic_reach_nearby
 import com.yet1other.bit.resources.ic_search
+import com.yet1other.bit.resources.profile_trust_blocked
 import com.yet1other.bit.resources.saved_title
 import com.yet1other.bit.resources.search_all_chats
 import com.yet1other.bit.resources.search_close
@@ -85,9 +88,9 @@ import com.yet1other.bit.ui.common.PeerNameLine
 import com.yet1other.bit.ui.common.SavedAvatar
 import com.yet1other.bit.ui.common.SearchButton
 import com.yet1other.bit.ui.common.SectionHeader
+import com.yet1other.bit.ui.common.fileText
 import com.yet1other.bit.ui.common.markedText
 import com.yet1other.bit.ui.common.peerNameSpoken
-import com.yet1other.bit.ui.common.fileText
 import com.yet1other.bit.ui.common.photoText
 import com.yet1other.bit.ui.common.rememberAppMotion
 import org.jetbrains.compose.resources.painterResource
@@ -264,7 +267,7 @@ private fun HitRow(hit: SearchComponent.ChatHit, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (hit.line != null) RowHeight else PersonRowHeight)
+            .heightIn(min = if (hit.line != null || hit.blocked) RowHeight else PersonRowHeight)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -278,6 +281,7 @@ private fun HitRow(hit: SearchComponent.ChatHit, onClick: () -> Unit) {
                 initial = hit.initials,
                 colorIndex = hit.colorIndex,
                 size = AvatarSize.Medium,
+                modifier = if (hit.blocked) Modifier.alpha(AppTokens.Opacity.disabledContent) else Modifier,
                 badge = if (hit.nearby) {
                     { AvatarBadge(painterResource(Res.drawable.ic_reach_nearby), size = 18.dp) }
                 } else {
@@ -305,7 +309,8 @@ private fun HitRow(hit: SearchComponent.ChatHit, onClick: () -> Unit) {
                     codeMark = hit.codeMatch,
                 )
             }
-            hit.line?.let { line ->
+            if (hit.blocked) BlockedLine()
+            hit.line?.takeUnless { hit.blocked }?.let { line ->
                 Text(
                     // The same words as on the Chats row.
                     text = when {
@@ -343,6 +348,15 @@ private fun NoResults(query: String) {
         body = stringResource(Res.string.search_no_results_hint),
         iconShape = null,
     )
+}
+
+@Composable
+private fun BlockedLine() {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(AppTokens.Spacing.space75), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(Res.drawable.ic_block), contentDescription = null, tint = color, modifier = Modifier.size(AppTokens.Size.iconMedium))
+        Text(stringResource(Res.string.profile_trust_blocked), style = MaterialTheme.typography.bodyMedium, color = color)
+    }
 }
 
 /** Announced politely once typing stops: "5 results", or the no-results line. Not drawn. */

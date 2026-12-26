@@ -35,8 +35,6 @@ interface PrivacyComponent {
 
     fun onBackClicked()
 
-    fun onSheetDismissed()
-
     data class Model(
         val readReceipts: Boolean,
         val typingIndicator: Boolean,

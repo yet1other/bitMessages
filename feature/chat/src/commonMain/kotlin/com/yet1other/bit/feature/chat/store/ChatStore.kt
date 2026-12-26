@@ -356,7 +356,7 @@ internal fun ChatCapabilities.withoutPeer(): ChatCapabilities = copy(
     sendsVoice = false,
 )
 
-/** Yours, and its Outbox time limit ended. It stays until you send it again or delete it. */
+/** Yours, and its Outbox time limit ended or a block cancelled it. It stays until you send it again or delete it. */
 internal val ChatMessage.failed: Boolean get() = mine && status == DeliveryStatus.Failed
 
 /** Yours, and Send again offers it once more: it [failed], or its offer was stopped or ended. */

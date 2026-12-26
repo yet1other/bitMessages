@@ -257,6 +257,19 @@ class SearchStoreTest {
     }
 
     @Test
+    fun aBlockedPeerIsFoundAndSaysSo() {
+        chats.value = chats.value.map { chat -> if (chat.id == ChatId(3)) chat.copy(nearby = true, peer = chat.peer!!.copy(blocked = true)) else chat }
+        search("sara")
+        val hit = model.results!!.chats.single()
+        assertTrue(hit.blocked)
+        assertFalse(hit.nearby)
+        assertTrue(store.state.toModel(SearchComponent.Origin.People).results!!.people.single().blocked)
+
+        search("sam")
+        assertFalse(model.results!!.chats.any { it.blocked })
+    }
+
+    @Test
     fun noResultsKeepsTheQueryTheyAreFor() {
         search("zebra")
 

@@ -285,7 +285,7 @@ interface ChatComponent : BackHandlerOwner {
 
     data class Model(
         /**
-         * What kind of chat this is; null until its header is loaded, and then nothing that depends on it is offered.
+         * What kind of chat this is; null until its header is loaded, and then nothing that depends on it is offered, no composer either.
          *
          * Saved messages (C16, ADR-052): notes and forwarded copies on this phone only. The header reads
          * "Saved messages · Only on this phone" with no reach, typing, transport or profile; messages have no
@@ -312,6 +312,8 @@ interface ChatComponent : BackHandlerOwner {
         val canSelect: Boolean = true,
         /** Swipe to reply exists (M4). */
         val canReply: Boolean,
+        /** A tap on a reaction adds or takes back yours, and "+N" opens who reacted. Off while the peer is blocked. */
+        val canReact: Boolean = true,
         /** A part of the chat in display order, oldest first. Empty: the empty state ("No messages yet"), once [loaded]. */
         val items: List<Item>,
         /** Where the list has to go now; null: it stays where it is, whatever changes in [items]. */
@@ -605,7 +607,7 @@ interface ChatComponent : BackHandlerOwner {
         /** "This photo goes when Sam is nearby." / "This file goes …" by the body (M7, ADR-023). */
         data object WaitsForNearby : Note
 
-        /** "Not delivered. The Outbox time limit ended." in the error colour (M4). */
+        /** "Not delivered." in the error colour: its time in the Outbox ended (M4), or a block cancelled it (ADR-060). */
         data object Failed : Note
 
         /** "Not delivered. Too old to send again." in the error colour: failed, and past the limit for Send again. */

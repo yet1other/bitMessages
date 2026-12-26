@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -108,6 +109,21 @@ class PrivacyBlockedTest {
 
         list.onDismissed()
         assertNull(page.sheetSlot.value.child)
+    }
+
+    @Test
+    fun aSecondTapDoesNotUnblockWhoTookThePlaceOfTheFirst() = runTest(main) {
+        val page = page()
+        page.onBlockedClicked()
+        val list = page.list()
+
+        list.onUnblockClicked(PeerId(ALEX shl 48))
+        list.onUnblockClicked(PeerId(SAM shl 48))
+        assertEquals(listOf("Sam"), list.model.value.peers?.map { it.name.nickname })
+
+        advanceTimeBy(501)
+        list.onUnblockClicked(PeerId(SAM shl 48))
+        assertEquals(emptyList(), list.model.value.peers)
     }
 
     @Test

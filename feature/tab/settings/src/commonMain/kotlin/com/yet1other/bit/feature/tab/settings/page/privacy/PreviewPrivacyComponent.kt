@@ -51,14 +51,10 @@ class PreviewPrivacyComponent(blockedOpen: Boolean = false) : PrivacyComponent {
 
     override fun onBackClicked() = Unit
 
-    override fun onSheetDismissed() {
-        sheet.value = ChildSlot()
-    }
-
     private fun blockedSheet(): ChildSlot<Any, PrivacyComponent.Sheet> = ChildSlot(
         Child.Created(
             configuration = "blocked",
-            instance = PrivacyComponent.Sheet.Blocked(PreviewBlockedPeersComponent(count = 1) { onSheetDismissed() }),
+            instance = PrivacyComponent.Sheet.Blocked(PreviewBlockedPeersComponent(count = 1) { sheet.value = ChildSlot() }),
         ),
     )
 }
