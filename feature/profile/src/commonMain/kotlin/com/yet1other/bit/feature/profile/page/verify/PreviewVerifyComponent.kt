@@ -25,11 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
- * For Compose previews and UI tests: verifying Sam K. [step] is where it starts, [confirm] opens the question of the scanned phone; the
- * intents walk the flow (a scan waits for Sam, "They match" verifies, the question gives a result).
+ * For Compose previews and UI tests: verifying Sam K. [step] is where it starts, [confirm] opens the question of the scanned phone. The
+ * camera is never on: a test has none. The intents walk the flow (a scan waits for Sam, "They match" verifies, the question gives a result).
  */
 class PreviewVerifyComponent(
-    step: Step = Step.Scan(Camera.Allowed),
+    step: Step = Step.Scan(Camera.Asking),
     confirm: Boolean = false,
     private val onOutput: (Output) -> Unit = {},
 ) : VerifyComponent {
@@ -50,7 +50,7 @@ class PreviewVerifyComponent(
     override fun onMethodSelected(method: Method) =
         go(
             when (method) {
-                Method.ScanCode -> Step.Scan(Camera.Allowed)
+                Method.ScanCode -> Step.Scan(Camera.Asking)
                 Method.MyCode -> MY_CODE
             },
         )
@@ -67,7 +67,7 @@ class PreviewVerifyComponent(
         when (action) {
             VerifyAction.TheyMatch -> go(Step.Result(VerifyResult.YouVerified))
             VerifyAction.TheyDoNotMatch -> go(Step.Result(VerifyResult.Mismatch))
-            VerifyAction.TryAgain -> go(Step.Scan(Camera.Allowed))
+            VerifyAction.TryAgain -> go(Step.Scan(Camera.Asking))
             VerifyAction.ShowMyCodeAgain -> go(MY_CODE)
             VerifyAction.Cancel, VerifyAction.Done -> onOutput(Output.Closed)
             VerifyAction.MessagePeer -> onOutput(Output.OpenChat)

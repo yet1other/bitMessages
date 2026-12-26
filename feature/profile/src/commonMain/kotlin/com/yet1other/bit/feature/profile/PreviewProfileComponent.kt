@@ -101,7 +101,7 @@ class PreviewProfileComponent(
                 favorite = !favorite
                 render()
             }
-            ProfileAction.Verify -> openVerify(VerifyComponent.Step.Scan(VerifyComponent.Camera.Allowed))
+            ProfileAction.Verify -> openVerify(VerifyComponent.Step.Scan(VerifyComponent.Camera.Asking))
         }
     }
 
