@@ -54,6 +54,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -185,8 +186,8 @@ class OutboxComponentTest {
 
         val (failed, waiting) = cards
         assertTrue(failed.failed)
-        assertEquals(Reason.TimeLimitEnded, failed.reason)
-        assertEquals(TimeLeft.NotDeliveredAfter(72), failed.timeLeft)
+        assertEquals(Reason.NotDelivered, failed.reason)
+        assertNull(failed.timeLeft)
         assertFalse(waiting.failed)
         assertEquals(1 to 1, component.model.value.waiting to component.model.value.failed)
     }
@@ -198,7 +199,7 @@ class OutboxComponentTest {
             item("31", LEVAN, status = DeliveryStatus.Failed, age = 31.days),
         )
 
-        assertEquals(listOf(TimeLeft.NotDeliveredAfter(72), TimeLeft.TooOldToSendAgain), cards.map { it.timeLeft })
+        assertEquals(listOf(null, TimeLeft.TooOldToSendAgain), cards.map { it.timeLeft })
         assertEquals(listOf(true, false), cards.map { it.canRetry })
         component.onCancelClicked(MessageKey("31"))
         assertEquals(listOf("31"), deleted.single().second, "Delete stays")

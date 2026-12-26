@@ -48,7 +48,8 @@ interface OutboxComponent {
         val reason: Reason,
         /** Group delivery 0..1 for the progress bar; null for no bar. */
         val progress: Float?,
-        val timeLeft: TimeLeft,
+        /** Null: nothing more to say than [reason]. */
+        val timeLeft: TimeLeft?,
         val failed: Boolean,
         /** Null when it is not known: [initials] on [colorIndex]. */
         val avatar: Avatar? = null,
@@ -108,8 +109,8 @@ interface OutboxComponent {
         /** "Waiting for 7 members". */
         data class WaitingForMembers(val members: Int) : Reason
 
-        /** "Failed: the Outbox time limit ended". */
-        data object TimeLimitEnded : Reason
+        /** "Not delivered". It does not say why: the time limit and a block of the peer end a message the same way. */
+        data object NotDelivered : Reason
 
         /** "Not delivered to 4 members". */
         data class NotDeliveredTo(val members: Int) : Reason
@@ -118,9 +119,6 @@ interface OutboxComponent {
     sealed interface TimeLeft {
         /** "Fails in 70 h". */
         data class FailsIn(val hours: Int) : TimeLeft
-
-        /** "Not delivered after 72 h". */
-        data class NotDeliveredAfter(val hours: Int) : TimeLeft
 
         /** "Too old to send again": failed, and past the limit for Send again. */
         data object TooOldToSendAgain : TimeLeft

@@ -30,7 +30,8 @@
         <item quantity="one">Waiting for %1$d member</item>
         <item quantity="other">Waiting for %1$d members</item>
     </plurals>
-    <string name="outbox_reason_time_limit">Failed: the Outbox time limit ended</string>
+    <!-- No reason: the time limit and a block of the peer end a message the same way. -->
+    <string name="outbox_reason_failed">Not delivered</string>
     <plurals name="outbox_reason_not_delivered">
         <item quantity="one">Not delivered to %1$d member</item>
         <item quantity="other">Not delivered to %1$d members</item>
@@ -41,13 +42,8 @@
         <item quantity="one">Fails in %1$d hour</item>
         <item quantity="other">Fails in %1$d hours</item>
     </plurals>
-    <string name="outbox_not_delivered_after">Not delivered after %1$d h</string>
-    <plurals name="outbox_not_delivered_after_label">
-        <item quantity="one">Not delivered after %1$d hour</item>
-        <item quantity="other">Not delivered after %1$d hours</item>
-    </plurals>
     <string name="outbox_partly_delivered">Delivered to %1$d of %2$d. The Outbox time limit ended</string>
-    <!-- In place of "Not delivered after 72 h", 30 days after it was written. -->
+    <!-- Under "Not delivered", 30 days after it was written. -->
     <string name="outbox_too_old">Too old to send again</string>
 
     <string name="outbox_cancel">Cancel</string>
@@ -65,9 +61,9 @@
         <item quantity="other">Send again to the %1$d members of %2$s who did not get it</item>
     </plurals>
 
-    <!-- The card as one stop: 1 name, 2 text, 3 reason, 4 time left. -->
-    <string name="outbox_card_label">Message to %1$s: %2$s. %3$s. %4$s</string>
-    <string name="outbox_card_group_label">Group message to %1$s: %2$s. %3$s. %4$s</string>
+    <!-- The card as one stop: 1 name, 2 text, 3 reason and time left. -->
+    <string name="outbox_card_label">Message to %1$s: %2$s. %3$s</string>
+    <string name="outbox_card_group_label">Group message to %1$s: %2$s. %3$s</string>
     <string name="outbox_delete_failed">The message was not deleted. Try again.</string>
     <string name="outbox_send_again_failed">The message was not sent again. Try again.</string>
     <string name="outbox_send_again_too_old">The message is too old to send again.</string>
