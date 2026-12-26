@@ -30,3 +30,22 @@ The check code is the real defence against a key substitution; the 1-hop rule ad
 Limitation recorded, not a blocker.
 
 Idea sources: Signal safety numbers (numeric fingerprint), bitchat QR verification (reference only).
+
+## Amendment 2026-12-26: before the implementation (M5)
+- **`issuedAt` leaves the payload.** Phones without internet have clocks that differ, so the scanner cannot judge the age. The phone that shows the
+  code does: `V` is good for 60 s after it was made, by its monotonic clock, and once.
+- **Payload** `ver(1) noiseKey(32) signingKey(32) V(16) signature(64)`, 145 B. The signature covers a domain string and everything before it. In the
+  QR code it is text, `BM1:` and Base45, because the scanner of iOS gives only text. It is no link: other apps can do nothing with it.
+- **`V` exists only while the code is on screen.** A phone that shows none answers nothing, so nobody can make a prompt appear on it.
+- **VERIFY_REJECT gets a reason (1 B):** 1 different code, 2 unknown or old `V`. Only 1 is shown as a danger.
+- **VERIFY_REQUEST, CONFIRM and REJECT** go only over a direct bound link, are never stored, retried through the Outbox or relayed. The wait ends
+  after 60 s on both phones. Confirm is repeated within that time until the scanner has it (the answer is the same for a repeated request).
+- **The scanning phone** is verified only by the confirm; the other one when its user taps "Codes match" and it is stored. If the confirm never
+  arrives, one side is verified and the other sees "no answer" and scans again; a verified peer can be asked again.
+- **LINK_BIND** goes once on every direct link as soon as a session with that neighbor stands, and again after a new link or a new session. The
+  receiver compares it with the nonce of the LINK_HELLO it sent or got **on the link the packet came in on**; which of the two is written down in
+  05 with the implementation.
+- **Stored:** when the peer was verified (`verified_at`), a migration. It holds for the keys, and the id comes from the keys, so a new identity is a new
+  person and never verified. Blocking keeps it. A blocked peer cannot verify and is not told.
+- **Safety number:** needs only stored keys, no connection. Confirming it is told to nobody.
+- **Not in this step:** the favorite flag, pairing for fast transfer, scanning a stranger's code to open a chat before there is a session.
