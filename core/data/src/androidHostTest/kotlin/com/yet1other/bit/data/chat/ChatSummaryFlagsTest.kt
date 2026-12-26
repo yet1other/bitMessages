@@ -14,7 +14,7 @@ class ChatSummaryFlagsTest {
         chat_id = 1, peer_id = null, last_activity = 10, pinned = pinned, archived = archived, muted = muted, unread = unread,
         last_body = null, last_mine = false, last_status = null, last_at = null,
         last_media_mime = null, last_media_codec = null, last_voice_ms = null, last_photo = false, last_file = null,
-        user_wrote = 0, nickname = null, avatar_seed = null, last_seen = null, blocked = false,
+        user_wrote = 0, nickname = null, avatar_seed = null, last_seen = null, verified = false, blocked = false,
     )
 
     @Test
@@ -60,7 +60,7 @@ class ChatSummaryFlagsTest {
 
     @Test
     fun theMutedFlagReachesTheChatHeader() {
-        fun row(muted: Long) = ChatById(chat_id = 1, peer_id = null, muted = muted, user_wrote = 0, nickname = null, avatar_seed = null, last_seen = null, blocked = false)
+        fun row(muted: Long) = ChatById(chat_id = 1, peer_id = null, muted = muted, user_wrote = 0, nickname = null, avatar_seed = null, last_seen = null, verified = false, blocked = false)
         assertFalse(row(muted = 0).toDomain(emptySet()).muted)
         assertTrue(row(muted = 1).toDomain(emptySet()).muted)
     }

@@ -27,7 +27,7 @@ internal class DefaultPeopleRepository(
     override val people: Flow<List<Person>> = combine(peers.people(), messaging.nearby) { rows, nearby ->
         rows.associate { row ->
             val id = PeerId.of(row.peer_id)
-            val peer = peerOf(id.toDomain(), row.nickname, row.avatar_seed, row.last_seen, known = row.user_wrote == 1L, blocked = row.blocked)
+            val peer = peerOf(id.toDomain(), row.nickname, row.avatar_seed, row.last_seen, known = row.user_wrote == 1L, blocked = row.blocked, verified = row.verified)
             id to Person(peer, ChatId(row.chat_id), nearby = id in nearby)
         }
     }.distinctUntilChanged().map { it.values.toList() }.flowOn(dispatchers.default).shown("read the people")

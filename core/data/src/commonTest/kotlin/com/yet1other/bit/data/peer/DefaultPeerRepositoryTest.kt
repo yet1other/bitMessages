@@ -194,7 +194,7 @@ class DefaultPeerRepositoryTest {
             override val size = 1
             override fun get(index: Int): PeersByIds {
                 readOnDefault += default.running
-                return PeersByIds(bytes(alex), "Alex", null, 7, false, false)
+                return PeersByIds(bytes(alex), "Alex", null, 7, false, false, false)
             }
         }
         val dao = object : PeerDao by NoPeers {

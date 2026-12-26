@@ -321,7 +321,7 @@ internal fun ChatSummaries.toDomain(nearby: Set<PeerId>, showRead: Boolean = tru
         archived = archived == 1L,
         muted = muted == 1L,
         unread = unread.toInt(),
-        peer = peer?.let { peerOf(it.toDomain(), nickname, avatar_seed, last_seen, known = user_wrote == 1L, blocked = blocked) },
+        peer = peer?.let { peerOf(it.toDomain(), nickname, avatar_seed, last_seen, known = user_wrote == 1L, blocked = blocked, verified = verified) },
     )
 }
 
@@ -334,7 +334,7 @@ internal fun ChatById.toDomain(nearby: Set<PeerId>, typing: Set<PeerId> = emptyS
         nearby = peer != null && peer in nearby,
         typing = peer != null && peer in typing,
         muted = muted == 1L,
-        peer = peer?.let { peerOf(it.toDomain(), nickname, avatar_seed, last_seen, known = user_wrote == 1L, blocked = blocked) },
+        peer = peer?.let { peerOf(it.toDomain(), nickname, avatar_seed, last_seen, known = user_wrote == 1L, blocked = blocked, verified = verified) },
     )
 }
 

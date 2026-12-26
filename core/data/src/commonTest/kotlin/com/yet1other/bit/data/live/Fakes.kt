@@ -108,7 +108,7 @@ internal class FakeLiveDao : LiveDao {
         val row = LiveEntries(
             message_id = entry.messageId, sender = entry.sender, sender_name = entry.senderName,
             avatar_seed = entry.avatarSeed?.toLong(), kind = entry.kind, body = entry.body, reply_to = entry.replyTo,
-            sort_key = entry.atMs, peer_nickname = null, peer_avatar_seed = null, peer_last_seen = null, peer_user_wrote = null,
+            sort_key = entry.atMs, peer_nickname = null, peer_avatar_seed = null, peer_last_seen = null, peer_verified = false, peer_user_wrote = null,
             status = if (entry.sent) LiveStatus.SENT else LiveStatus.NOT_SENT,
         )
         rows.value = (rows.value + row).sortedWith(compareBy<LiveEntries> { it.sort_key }.thenBy { it.message_id.toHexKey() })

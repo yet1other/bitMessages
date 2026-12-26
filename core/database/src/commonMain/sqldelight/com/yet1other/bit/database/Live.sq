@@ -61,6 +61,7 @@ SELECT ?, chat_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM chat WHERE kind = 'LIVE';
 liveEntries:
 SELECT m.message_id, m.sender, m.sender_name, m.avatar_seed, m.kind, m.body, m.reply_to, m.sort_key, m.status,
        p.nickname AS peer_nickname, p.avatar_seed AS peer_avatar_seed, p.last_seen AS peer_last_seen,
+       p.verified_at IS NOT NULL AS peer_verified,
        c.user_wrote AS peer_user_wrote
 FROM live_message m
 LEFT JOIN peer p ON p.peer_id = substr(m.sender, 1, 8)

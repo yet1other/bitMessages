@@ -28,7 +28,7 @@ internal class DefaultBlockRepository(
         rows.map { row ->
             val id = TransportPeerId.of(row.peer_id).toDomain()
             BlockedPeer(
-                peerOf(id, row.nickname, row.avatar_seed, row.last_seen, known = row.user_wrote, blocked = true),
+                peerOf(id, row.nickname, row.avatar_seed, row.last_seen, known = row.user_wrote, blocked = true, verified = row.verified),
                 since = Instant.fromEpochMilliseconds(row.since),
             )
         }
