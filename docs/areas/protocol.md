@@ -128,7 +128,7 @@
 - 2026-12-26 (ADR-054 amendment): `DefaultIdentityRepository` starts and stops the mesh by `meshWish` (core:data/identity). Three answers, not two: what cannot be
   read is Keep, so a failed read neither starts nor stops. Refused keys and location off (Android 10 and 11) are Keep too.
 - A process suspended in the 30 s wakes with the wait over, before the screen is told: a wait that ended late gives the screen 5 s more.
-- `AreaChanged.stopped` is our own stop: no "You left the area", but `markLeft` is written, so the next entry clears after 5 min away as always.
+- `AreaChanged.stopped` names a peer that our own stop took out of the count: no "You left the area", and no "joined" when it is back within 5 min (memory only), but `markLeft` is written, so the next entry clears after 5 min away as always.
 - Where we are the peripheral a stop has no drain and no goodbye (`docs/areas/radio.md`). Queued texts lose nothing but time (`StopStartSimTest`).
 
 ## Pitfalls

@@ -16,6 +16,7 @@ import com.yet1other.bit.domain.chat.MessageKey
 import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.live.LiveArea
 import com.yet1other.bit.domain.settings.LiveHistory
+import com.yet1other.bit.transport.PeerId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -403,5 +404,53 @@ class DefaultLiveAreaRepositoryTest {
         area(1)
 
         assertEquals(2, second.lines().first().size, "the message and the left line")
+    }
+
+    private val nino = LiveSender(ByteArray(16) { 0xC1.toByte() }, "Nino")
+
+    private fun peerOf(sender: LiveSender) = PeerId.of(sender.fingerprint.copyOf(PeerId.SIZE))
+
+    private fun TestScope.comes(sender: LiveSender, count: Int) {
+        area(count)
+        receive(LiveEvent.Joined(sender))
+    }
+
+    private fun TestScope.stopOf(vararg here: LiveSender) = here.forEachIndexed { index, sender ->
+        assertTrue(source.events.tryEmit(LiveEvent.AreaChanged(here.size - 1 - index, stopped = peerOf(sender))))
+        runCurrent()
+    }
+
+    private suspend fun DefaultLiveAreaRepository.joined() =
+        lines().first().filterIsInstance<ChatNote.Joined>().map { it.peer.nickname }
+
+    @Test
+    fun afterAShortStopOfOurOwnOnlySomebodyNewJoins() = live(LiveHistory.OneDay) { repository ->
+        comes(alex, 1)
+        stopOf(alex)
+        now += LiveRetention.CLEAR_AFTER_OUT_MS
+        comes(alex, 1)
+        assertEquals(listOf("Alex"), repository.joined(), "from before the stop")
+        comes(nino, 2)
+        assertEquals(listOf("Alex", "Nino"), repository.joined())
+
+        // Each stop counts for itself, and a real leave ends it.
+        stopOf(alex, nino)
+        now += 1_000
+        comes(nino, 1)
+        area(0)
+        now += 1_000
+        comes(nino, 1)
+        comes(alex, 2)
+        assertEquals(listOf("Alex", "Nino", "Nino"), repository.joined())
+        assertEquals(1, repository.lines().first().count { it is ChatNote.YouLeft })
+    }
+
+    @Test
+    fun afterALongStopOfOurOwnEverybodyJoins() = live(LiveHistory.OneDay) { repository ->
+        comes(alex, 1)
+        stopOf(alex)
+        now += LiveRetention.CLEAR_AFTER_OUT_MS + 1
+        comes(alex, 1)
+        assertEquals(listOf("Alex", "Alex"), repository.joined())
     }
 }

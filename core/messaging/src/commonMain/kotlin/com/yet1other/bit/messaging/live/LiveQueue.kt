@@ -69,7 +69,7 @@ internal class LiveQueue(
                     val changed = if (item.sender != null) shown.add(item.peer) else shown.remove(item.peer)
                     if (changed) {
                         return listOfNotNull(
-                            LiveStreamEvent.AreaChanged(shown.size, item.stopped),
+                            LiveStreamEvent.AreaChanged(shown.size, item.peer.takeIf { item.stopped }),
                             item.sender?.let(LiveStreamEvent::Joined),
                         )
                     }

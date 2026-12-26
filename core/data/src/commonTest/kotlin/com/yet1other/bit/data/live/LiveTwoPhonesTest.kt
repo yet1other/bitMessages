@@ -212,6 +212,7 @@ class LiveTwoPhonesTest {
         val a = phone("A", "Alex", air, seed = 11)
         val b = phone("B", "Nino", air, seed = 12)
         try {
+            suspend fun joined(phone: Phone) = phone.repository.lines().first().count { it is ChatNote.Joined }
             suspend fun left(phone: Phone) = phone.repository.lines().first().count { it is ChatNote.YouLeft }
             await("both in the area") { a.inArea() == 1 && b.inArea() == 1 }
             assertEquals(SendResult.Committed, b.repository.sendText("before", null))
@@ -229,6 +230,7 @@ class LiveTwoPhonesTest {
                 await("both in the area again") { a.inArea() == 1 && b.inArea() == 1 }
                 assertEquals(if (kept) listOf("before") else emptyList(), a.texts().map { it.text }, "after $away ms")
                 assertEquals(0, left(a))
+                assertEquals(1, joined(a), "the first visit, or after an hour the new one")
             }
 
             assertEquals(SendResult.Committed, b.repository.sendText("after", null))
