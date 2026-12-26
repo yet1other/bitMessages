@@ -159,6 +159,7 @@ serialization, datetime) · SQLDelight · Kermit · Compose resources. Tests: ko
 ./gradlew iosSimulatorArm64Test                           # all iOS simulator tests
 ./gradlew :sharedUI:compileKotlinIosSimulatorArm64        # iOS compile check
 ./gradlew :sharedUI:linkDebugFrameworkIosSimulatorArm64   # iOS framework link check
+app/androidApp/check-minified.sh emulator-5554             # crypto on the release build as R8 leaves it; after a change of R8 rules, crypto library or AGP
 ```
 
 iOS: open `app/iosApp/iosApp.xcodeproj` and run. For a device build make `app/iosApp/Configuration/Local.xcconfig` with the
