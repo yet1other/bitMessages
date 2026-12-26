@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -40,12 +42,12 @@ internal fun TextStyle.mono(): TextStyle = copy(fontFamily = FontFamily.Monospac
 
 /**
  * Never the nickname alone (Flow-verify): the 40 dp avatar, the name, and the first
- * fingerprint groups in mono with "…". One node: "Sam K., fingerprint starts 7C41, E0B2".
+ * fingerprint groups in mono with "…". One node: "Sam K., fingerprint starts 7 C 4 1, E 0 B 2".
  */
 @Composable
 internal fun VerifyPeerRow(peer: PersonToVerify, modifier: Modifier = Modifier) {
     val name = peerNameText(peer.name)
-    val label = stringResource(Res.string.profile_verify_fp_start_a11y, name, peer.fingerprintStart.joinToString(", "))
+    val label = stringResource(Res.string.profile_verify_fp_start_a11y, name, spelledGroups(peer.fingerprintStart))
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -68,7 +70,8 @@ private fun identityColor(code: String): Int? = code.take(2).toIntOrNull(16)?.re
 
 /**
  * The check code (2 groups of 4 hex) in display-small mono on surface-container-highest; it wraps between the groups
- * at large text. Read as an image: "Check code: A 7 F 3, 0 9 C 2". Null while it is computed: the empty box in its place.
+ * at large text. Read as an image: "Check code: A 7 F 3, 0 9 C 2". Null while it is computed: the empty box in its place,
+ * and the code is announced when it comes.
  */
 @Composable
 internal fun CheckCodeBox(checkCode: List<String>?, modifier: Modifier = Modifier) {
@@ -80,6 +83,7 @@ internal fun CheckCodeBox(checkCode: List<String>?, modifier: Modifier = Modifie
         textAlign = TextAlign.Center,
         modifier = modifier
             .clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
                 if (label != null) {
                     contentDescription = label
                     role = Role.Image

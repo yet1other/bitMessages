@@ -74,6 +74,10 @@ internal fun PeerCode(code: String, modifier: Modifier = Modifier, mark: IntRang
 internal fun peerNameText(name: PeerName): String =
     name.nickname?.let { "\u2068$it\u2069" } ?: stringResource(Res.string.peer_name, name.code)
 
+/** [peerNameText] with the code ("Alex #B71C"), for a sentence that may be about somebody with the same nickname. The code is always last. */
+@Composable
+internal fun peerNameWithCode(name: PeerName): String = if (name.nickname == null) peerNameText(name) else "${peerNameText(name)} #${name.code}"
+
 /** What a screen reader says for [PeerNameLine]: "Alex, verified, fingerprint starts B71C". */
 @Composable
 internal fun peerNameSpoken(name: PeerName, verified: Boolean = false): String {
