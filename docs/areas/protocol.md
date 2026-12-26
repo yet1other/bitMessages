@@ -293,7 +293,16 @@
 - 2026-12-26 (ADR-013): `Verifier` lives as long as the process, its rules are in `VerifyReducer`. An event of a neighbor may be dropped (the phone that scans asks
   again after 3 s), every other one goes through `take` or `surely`. V, codes and numbers have a `toString` of their own; do not log a state or an event as text.
 - 2026-12-26: LINK_BIND is one more sealed packet per phone and new link. A sim that counts sealed packets counts it, and it moved the luck of the seeds: links that
-  reopen under loss or duplicates are as many as before (150 seeds each way), but at other seeds. `FirstContactAckTest` needs 40 ms per write now.
+  reopen under loss or duplicates are as many as before (150 seeds each way), but at other seeds. `FirstContactAckTest` meets its lost ack at 40 ms per write, not at 60 any more.
+- 2026-12-26: The links, their nonces and the packets reach `SessionManager` by different ways, so a right LINK_BIND can be ahead of what the phone sees. It is hop-acked
+  only when it is taken or can never be right (hops, old epoch, malformed, another nonce on a link that is known); else the peer sends it again. A `Reach` in the
+  mailbox can be older than the bind: compare with `neighborLinks.value`, not with the event.
+- 2026-12-26: The check code is PBKDF2-HMAC-SHA512, 200 000 rounds, password `bitmessage/check-code/1` + the two whole fingerprints in byte order, salt V, first 4 bytes. About
+  0.2 s on the JVM, 0.07 s on Apple: only in the flows, for the one question that is shown and once per scan. cryptography-kotlin takes the password as UTF-8 text on the
+  JVM and has no PBKDF2 for CryptoKit, hence `pbkdf2Sha512` of our own.
+- 2026-12-26: In a simulation lost acks alone never let a message wait for its second backoff: each ack timeout calls `doubt`, the new session releases what waits. Lose the
+  handshakes too. A test that hangs on a link that stays up must wait for the link, not pick a seed; `SimNode` gives the link manager a random source of its own.
+- 2026-12-26: `stop()` ends only when the link manager is down (it asks again every 2.1 s); a start behind it waits. `VoiceClock` is one per process.
 
 ## Open items
 - When a duplicate link closes, one phone can see no Ready link for some ms. It resets its session, the other one keeps
