@@ -123,6 +123,7 @@ Inner payloads (first byte of the Noise plaintext; all TLV):
 
 **Not on the air: the QR code of verification.** Text, `BM1:` and Base45 of `ver(1) noiseKey(32) signingKey(32) V(16) signature(64)`, 222
 characters. The signature domain is `bitmessage/verify/1`. A reader takes nothing else: another length, version or a trailing byte is no code.
+The check code of the two phones is never sent; how it is computed: ADR-013, amendment.
 
 ## 5.6 Fragmentation
 
