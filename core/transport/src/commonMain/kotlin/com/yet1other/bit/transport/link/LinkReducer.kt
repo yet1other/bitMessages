@@ -4,6 +4,7 @@ import com.yet1other.bit.common.state.Next
 import com.yet1other.bit.common.state.Reducer
 import com.yet1other.bit.transport.LinkId
 import com.yet1other.bit.transport.LinkInfo
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.LinkRole
 import com.yet1other.bit.transport.Bearer
 import com.yet1other.bit.transport.PeerId
@@ -32,6 +33,8 @@ data class Link(
     val closeReason: CloseReason? = null,
     /** The neighbor's LINK_HELLO nonce: a HELLO with another one on a Ready link is a new link. */
     val peerNonce: List<Byte>? = null,
+    /** The nonce of our last LINK_HELLO on this link; there since the link was opened (GattSetup ended). */
+    val ownNonce: List<Byte>? = null,
     /**
      * A link reopened by the neighbor's new LINK_HELLO (ADR-031, B1): its HELLO is recorded, ours is sent, and it
      * stays in Hello until the neighbor's first frame other than LINK_HELLO proves it took ours, within 5 s.
@@ -44,6 +47,9 @@ data class Link(
      */
     val refusedDuplicate: Boolean = false,
 )
+
+/** Of a Ready link: both HELLOs are exchanged. */
+private fun Link.nonces() = LinkNonces(sent = ownNonce!!.toByteArray(), received = peerNonce!!.toByteArray())
 
 data class BackoffEntry(
     val ref: RadioDeviceRef.Remote,
@@ -93,7 +99,7 @@ data class LinkManagerState(
 
     val readyLinks: Map<LinkId, LinkInfo>
         get() = links.values.filter { it.phase == LinkPhase.Ready }.associate { link ->
-            link.id to LinkInfo(link.id, link.role, Bearer.Gatt, link.neighbor!!, link.maxSegment)
+            link.id to LinkInfo(link.id, link.role, Bearer.Gatt, link.neighbor!!, link.maxSegment, link.nonces())
         }
 }
 
@@ -116,6 +122,10 @@ sealed interface LinkTimer {
     data class ReopenQuiet(val ref: RadioDeviceRef) : LinkTimer
 }
 
+/**
+ * Events that may open a link bring [ownNonce], fresh random bytes for the LINK_HELLO that goes out then: the reducer
+ * draws none, and one event can open a link and make it Ready.
+ */
 sealed interface LinkEvent {
     data object Start : LinkEvent
     data object Stop : LinkEvent
@@ -125,8 +135,8 @@ sealed interface LinkEvent {
     /** Only for [LinkUpRecorder]; the link machine ignores it, like every `atMs`. */
     data class Advertised(val ref: RadioDeviceRef.Remote, val atMs: Long) : LinkEvent
     data class CentralConnected(val ref: RadioDeviceRef.Remote) : LinkEvent
-    data class CentralReady(val ref: RadioDeviceRef.Remote, val maxSegment: Int, val atMs: Long? = null) : LinkEvent
-    data class PeripheralReady(val ref: RadioDeviceRef.Session, val maxSegment: Int, val atMs: Long? = null) : LinkEvent
+    data class CentralReady(val ref: RadioDeviceRef.Remote, val maxSegment: Int, val ownNonce: List<Byte>, val atMs: Long? = null) : LinkEvent
+    data class PeripheralReady(val ref: RadioDeviceRef.Session, val maxSegment: Int, val ownNonce: List<Byte>, val atMs: Long? = null) : LinkEvent
     /**
      * [serviceMissing]: the device answered without our service, so its app is not running. Its sightings are
      * forgotten: the backoff then ends without a reconnect (the "not seen" exit), and the next connect waits for a
@@ -135,14 +145,14 @@ sealed interface LinkEvent {
      */
     data class GattFailed(val ref: RadioDeviceRef, val serviceMissing: Boolean = false) : LinkEvent
     data class Disconnected(val ref: RadioDeviceRef) : LinkEvent
-    data class Control(val ref: RadioDeviceRef, val frame: ControlFrame) : LinkEvent
+    data class Control(val ref: RadioDeviceRef, val frame: ControlFrame, val ownNonce: List<Byte>) : LinkEvent
 
     /**
      * The neighbor sent a frame other than LINK_HELLO that does not go to the reducer itself (Mesh, Bulk, a hop
      * ack): the proof a reopened link waits for (ADR-031, B1), and the first frame of a dead peripheral
      * connection. Internal, not on the wire.
      */
-    data class PeerFrame(val ref: RadioDeviceRef) : LinkEvent
+    data class PeerFrame(val ref: RadioDeviceRef, val ownNonce: List<Byte>) : LinkEvent
 
     /** No frame from the neighbor for the liveness window (architecture §8.1). */
     data class Silent(val ref: RadioDeviceRef) : LinkEvent
@@ -160,8 +170,8 @@ sealed interface LinkEffect {
     data class Connect(val ref: RadioDeviceRef.Remote) : LinkEffect
     data class Disconnect(val ref: RadioDeviceRef) : LinkEffect
 
-    /** Starts the link's writer; sends our LINK_HELLO first. */
-    data class OpenLink(val link: LinkId, val ref: RadioDeviceRef, val maxSegment: Int) : LinkEffect
+    /** Starts the link's writer; sends our LINK_HELLO with [ownNonce] first. */
+    data class OpenLink(val link: LinkId, val ref: RadioDeviceRef, val maxSegment: Int, val ownNonce: List<Byte>) : LinkEffect
 
     /**
      * Stops new frames, writes what is queued, sends LINK_CLOSE ([reason] != null), disconnects, then [LinkEvent.Drained]:
@@ -226,7 +236,7 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
             is LinkEvent.Disconnected -> lost(state.forgetDead(event.ref), event.ref)
             is LinkEvent.Silent -> silent(state, event.ref)
             is LinkEvent.Control -> control(state, event)
-            is LinkEvent.PeerFrame -> peerFrame(state, event.ref)
+            is LinkEvent.PeerFrame -> peerFrame(state, event)
             is LinkEvent.Drained -> drained(state, event.link)
             is LinkEvent.Timer -> timer(state, event)
         }
@@ -336,11 +346,11 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
             ?.takeIf { it.phase == LinkPhase.GattSetup || it.phase == LinkPhase.Connecting }
             ?: return unexpected(state)
         return Next(
-            state.update(link.copy(phase = LinkPhase.Hello, maxSegment = event.maxSegment)),
+            state.update(link.copy(phase = LinkPhase.Hello, maxSegment = event.maxSegment, ownNonce = event.ownNonce)),
             listOf(
                 LinkEffect.CancelTimer(LinkTimer.ConnectTimeout(link.id)),
                 LinkEffect.CancelTimer(LinkTimer.SetupTimeout(link.id)),
-                LinkEffect.OpenLink(link.id, link.ref, event.maxSegment),
+                LinkEffect.OpenLink(link.id, link.ref, event.maxSegment, event.ownNonce),
                 LinkEffect.StartTimer(LinkTimer.HelloTimeout(link.id), LinkTimeouts.HELLO_MS),
             ),
         )
@@ -350,16 +360,21 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
         if (!state.running || !state.adapterOn) return Next(state, listOf(LinkEffect.Disconnect(event.ref)))
         val live = state.forgetDead(event.ref)
         if (live.linkFor(event.ref) != null) return unexpected(live)
-        return openPeripheral(live, event.ref, event.maxSegment)
+        return openPeripheral(live, event.ref, event.maxSegment, event.ownNonce)
     }
 
-    private fun openPeripheral(state: LinkManagerState, ref: RadioDeviceRef.Session, maxSegment: Int): Next<LinkManagerState, LinkEffect> {
+    private fun openPeripheral(
+        state: LinkManagerState,
+        ref: RadioDeviceRef.Session,
+        maxSegment: Int,
+        ownNonce: List<Byte>,
+    ): Next<LinkManagerState, LinkEffect> {
         val id = LinkId(state.nextLinkId)
-        val link = Link(id, ref, LinkRole.Peripheral, LinkPhase.Hello, maxSegment = maxSegment)
+        val link = Link(id, ref, LinkRole.Peripheral, LinkPhase.Hello, maxSegment = maxSegment, ownNonce = ownNonce)
         return Next(
             state.copy(links = state.links + (id to link), nextLinkId = state.nextLinkId + 1),
             listOf(
-                LinkEffect.OpenLink(id, ref, maxSegment),
+                LinkEffect.OpenLink(id, ref, maxSegment, ownNonce),
                 LinkEffect.StartTimer(LinkTimer.HelloTimeout(id), LinkTimeouts.HELLO_MS),
             ),
         )
@@ -371,20 +386,25 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
      * taken on it. A LINK_CLOSE opens nothing. A fallback for a radio that reports nothing (see
      * [LinkManagerState.deadSessions]); with Blue Falcon the radio's own `PeripheralReady` opens that link.
      */
-    private fun reopenDead(state: LinkManagerState, ref: RadioDeviceRef, frame: ControlFrame?): Next<LinkManagerState, LinkEffect>? {
+    private fun reopenDead(
+        state: LinkManagerState,
+        ref: RadioDeviceRef,
+        frame: ControlFrame?,
+        ownNonce: List<Byte>,
+    ): Next<LinkManagerState, LinkEffect>? {
         val session = ref as? RadioDeviceRef.Session ?: return null
         val maxSegment = state.deadSessions[session] ?: return null
         if (frame is ControlFrame.Close || !state.running || !state.adapterOn) return null
-        val opened = openPeripheral(state.forgetDead(session), session, maxSegment)
+        val opened = openPeripheral(state.forgetDead(session), session, maxSegment, ownNonce)
         if (frame !is ControlFrame.Hello) return opened
-        val answered = hello(opened.state, opened.state.linkFor(session)!!, frame)
+        val answered = hello(opened.state, opened.state.linkFor(session)!!, frame, ownNonce)
         return Next(answered.state, opened.effects + answered.effects)
     }
 
     private fun control(state: LinkManagerState, event: LinkEvent.Control): Next<LinkManagerState, LinkEffect> {
-        val link = state.linkFor(event.ref) ?: return reopenDead(state, event.ref, event.frame) ?: unexpected(state)
+        val link = state.linkFor(event.ref) ?: return reopenDead(state, event.ref, event.frame, event.ownNonce) ?: unexpected(state)
         return when (val frame = event.frame) {
-            is ControlFrame.Hello -> hello(state, link, frame)
+            is ControlFrame.Hello -> hello(state, link, frame, event.ownNonce)
             is ControlFrame.Close -> {
                 if (link.phase == LinkPhase.Closing) return Next(state)
                 // The neighbor closes on purpose: no LINK_CLOSE back, no backoff.
@@ -400,8 +420,8 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
         }
     }
 
-    private fun peerFrame(state: LinkManagerState, ref: RadioDeviceRef): Next<LinkManagerState, LinkEffect> {
-        val link = state.linkFor(ref) ?: return reopenDead(state, ref, null) ?: Next(state)
+    private fun peerFrame(state: LinkManagerState, event: LinkEvent.PeerFrame): Next<LinkManagerState, LinkEffect> {
+        val link = state.linkFor(event.ref) ?: return reopenDead(state, event.ref, null, event.ownNonce) ?: Next(state)
         return proven(state, link)
     }
 
@@ -412,15 +432,21 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
         return confirmed(next, link.id, mutableListOf(LinkEffect.CancelTimer(LinkTimer.HelloTimeout(link.id))))
     }
 
-    private fun hello(state: LinkManagerState, link: Link, hello: ControlFrame.Hello): Next<LinkManagerState, LinkEffect> {
+    /** [ownNonce] is for our answer, if this HELLO gets a new one. */
+    private fun hello(
+        state: LinkManagerState,
+        link: Link,
+        hello: ControlFrame.Hello,
+        ownNonce: List<Byte>,
+    ): Next<LinkManagerState, LinkEffect> {
         val newNonce = link.peerNonce != null && link.peerNonce != hello.linkNonce.toList()
         val reopens = newNonce && (link.phase == LinkPhase.Ready || link.awaitingProof)
         // A second reopen on the ref within the quiet window: the two sides are reopening each other (review R5-6).
         if (reopens && link.ref in state.recentReopens) return endedLink(state, link)
         // A new nonce on a Ready link: a new link that answers it.
-        if (reopens && link.phase == LinkPhase.Ready) return quieted(reopened(state, link, hello), link.ref)
+        if (reopens && link.phase == LinkPhase.Ready) return quieted(reopened(state, link, hello, ownNonce), link.ref)
         // A new nonce on a reopened link still waiting for proof: the neighbor opened yet another link.
-        if (reopens) return quieted(reopenedAgain(state, link, hello), link.ref)
+        if (reopens) return quieted(reopenedAgain(state, link, hello, ownNonce), link.ref)
         if (link.phase != LinkPhase.Hello || link.awaitingProof) return unexpected(state)
         val effects = mutableListOf<LinkEffect>(LinkEffect.CancelTimer(LinkTimer.HelloTimeout(link.id)))
         if (refused(state, hello)) {
@@ -483,12 +509,17 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
      * The new link is Ready only on the neighbor's next frame other than LINK_HELLO, within 5 s (ADR-031, B1): a
      * neighbor that did not take our HELLO (V2 D6) never sends one, and the hello timeout ends the link.
      */
-    private fun reopened(state: LinkManagerState, stale: Link, hello: ControlFrame.Hello): Next<LinkManagerState, LinkEffect> {
+    private fun reopened(
+        state: LinkManagerState,
+        stale: Link,
+        hello: ControlFrame.Hello,
+        ownNonce: List<Byte>,
+    ): Next<LinkManagerState, LinkEffect> {
         val id = LinkId(state.nextLinkId)
-        val fresh = Link(id, stale.ref, stale.role, LinkPhase.Hello, maxSegment = stale.maxSegment)
+        val fresh = Link(id, stale.ref, stale.role, LinkPhase.Hello, maxSegment = stale.maxSegment, ownNonce = ownNonce)
         val effects = timersOf(stale.id).map(LinkEffect::CancelTimer) +
             LinkEffect.DropLink(stale.id) +
-            LinkEffect.OpenLink(id, stale.ref, stale.maxSegment)
+            LinkEffect.OpenLink(id, stale.ref, stale.maxSegment, ownNonce)
         val next = state.copy(links = state.links - stale.id + (id to fresh), nextLinkId = state.nextLinkId + 1)
         if (refused(next, hello)) {
             val closing = fresh.copy(phase = LinkPhase.Closing, closeReason = CloseReason.Version)
@@ -501,9 +532,14 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
     /**
      * A further new LINK_HELLO while a reopened link waits for proof. The same link answers it with a new HELLO of
      * ours (a fresh writer) and keeps the first reopen's 5 s hello timeout, so a chain of reopens cannot keep a link
-     * without proof in Hello for ever (review R5, finding 4).
+     * without proof in Hello for ever (review R5, finding 4). It was never Ready, so nobody saw the nonces it had before.
      */
-    private fun reopenedAgain(state: LinkManagerState, waiting: Link, hello: ControlFrame.Hello): Next<LinkManagerState, LinkEffect> {
+    private fun reopenedAgain(
+        state: LinkManagerState,
+        waiting: Link,
+        hello: ControlFrame.Hello,
+        ownNonce: List<Byte>,
+    ): Next<LinkManagerState, LinkEffect> {
         if (refused(state, hello)) {
             val closing = waiting.copy(phase = LinkPhase.Closing, closeReason = CloseReason.Version, awaitingProof = false)
             return Next(
@@ -511,7 +547,10 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
                 timersOf(waiting.id).map(LinkEffect::CancelTimer) + LinkEffect.CloseLink(waiting.id, waiting.ref, CloseReason.Version),
             )
         }
-        return Next(recorded(state, waiting, hello), listOf(LinkEffect.OpenLink(waiting.id, waiting.ref, waiting.maxSegment)))
+        return Next(
+            recorded(state, waiting.copy(ownNonce = ownNonce), hello),
+            listOf(LinkEffect.OpenLink(waiting.id, waiting.ref, waiting.maxSegment, ownNonce)),
+        )
     }
 
     /** Opens the reopen damping window of [ref] (review R5-6). */

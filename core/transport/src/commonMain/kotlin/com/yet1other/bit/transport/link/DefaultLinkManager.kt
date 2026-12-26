@@ -222,8 +222,8 @@ class DefaultLinkManager(
             is RadioEvent.Discovered -> offer(LinkEvent.Discovered(event.ref, clock.nowMs()))
             is RadioEvent.Advertised -> offer(LinkEvent.Advertised(event.ref, event.atMs))
             is RadioEvent.CentralConnected -> offer(LinkEvent.CentralConnected(event.ref))
-            is RadioEvent.CentralReady -> offer(LinkEvent.CentralReady(event.ref, event.maxSegment, event.atMs))
-            is RadioEvent.PeripheralReady -> offer(LinkEvent.PeripheralReady(event.ref, event.maxSegment, event.atMs))
+            is RadioEvent.CentralReady -> offer(LinkEvent.CentralReady(event.ref, event.maxSegment, newNonce(), event.atMs))
+            is RadioEvent.PeripheralReady -> offer(LinkEvent.PeripheralReady(event.ref, event.maxSegment, newNonce(), event.atMs))
             is RadioEvent.GattFailed -> {
                 readers.remove(event.ref)?.close()
                 offer(LinkEvent.GattFailed(event.ref, serviceMissing = event.reason == RadioEvent.GattFailed.SERVICE_MISSING))
@@ -251,7 +251,7 @@ class DefaultLinkManager(
                 writers.value[effect.link]?.drop()
                 val writer = LinkWriter(effect.link, effect.ref, effect.maxSegment.coerceAtLeast(Segments.MIN_SEGMENT))
                 writers.update { it + (effect.link to writer) }
-                writer.enqueue(Channel.Control, ControlFrame.encode(hello()))
+                writer.enqueue(Channel.Control, ControlFrame.encode(hello(effect.ownNonce)))
             }
             is LinkEffect.CloseLink -> {
                 // The local link id (a counter, as `L<id>` in the timeline), never a device identifier.
@@ -291,11 +291,14 @@ class DefaultLinkManager(
         return ((b[0].toInt() and 0xFF) shl 8 or (b[1].toInt() and 0xFF)) / 65_536.0
     }
 
-    private fun hello() = ControlFrame.Hello(
+    /** For a LINK_HELLO of ours, should the event it goes with open a link. */
+    private fun newNonce(): List<Byte> = random.next(ControlFrame.NONCE_SIZE).toList()
+
+    private fun hello(nonce: List<Byte>) = ControlFrame.Hello(
         protoMin = LinkTimeouts.PROTOCOL_VERSION,
         protoMax = LinkTimeouts.PROTOCOL_VERSION,
         peerIdHint = state.value.self,
-        linkNonce = random.next(ControlFrame.NONCE_SIZE),
+        linkNonce = nonce.toByteArray(),
         l2capPsm = 0,
         maxFrame = Segments.MAX_FRAME,
     )
@@ -700,7 +703,7 @@ class DefaultLinkManager(
                             is ControlFrame.Ack -> {
                                 helloUsed()
                                 val link = readyLink()
-                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
                                 if (link != null) {
                                     writers.value[link]?.acked(control.packetIds)
                                     hopAckFlow.emit(HopAck(link, control.packetIds, control.epoch))
@@ -710,7 +713,7 @@ class DefaultLinkManager(
                             is ControlFrame.AnnounceRequest -> {
                                 helloUsed()
                                 val link = readyLink()
-                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
                                 if (link != null && !announceRequestFlow.tryEmit(AnnounceRequest(link, control.peerId))) {
                                     Log.w(TAG, "announce request dropped: collector behind")
                                 }
@@ -721,7 +724,7 @@ class DefaultLinkManager(
                             is ControlFrame.Hello -> hello(control)
                             else -> {
                                 helloUsed()
-                                owner.offer(LinkEvent.Control(ref, control))
+                                owner.offer(LinkEvent.Control(ref, control, newNonce()))
                             }
                         }
                         is Decoded.Malformed -> Log.w(TAG, "malformed control frame: ${decoded.reason}")
@@ -757,7 +760,7 @@ class DefaultLinkManager(
             val ready = readyLink()
             // ADR-031, B1: a reopened link waits for this frame as proof. Report it before waiting, or
             // the wait would hold the very frame that makes the link Ready.
-            if (ready == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+            if (ready == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
             // Wait for Ready only behind a LINK_HELLO this reader has passed on (the reducer has not taken
             // it yet). Without one, the frame belongs to a link the peer still counts as Ready and we do
             // not: drop it. Waiting would hold the peer's LINK_HELLO queued behind it until our hello
@@ -796,7 +799,7 @@ class DefaultLinkManager(
             }
             helloSeen = true
             replacedLink = current?.takeIf { it.phase == LinkPhase.Ready && it.peerNonce != hello.linkNonce.toList() }?.id
-            owner.offer(LinkEvent.Control(ref, hello))
+            owner.offer(LinkEvent.Control(ref, hello, newNonce()))
         }
 
         private fun isReady(link: Link) = link.phase == LinkPhase.Ready && link.id != replacedLink
