@@ -19,16 +19,18 @@ import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yet1other.bit.feature.profile.menu.more.PreviewProfileMenuComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
 import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent.ProfileMenuItem
+import com.yet1other.bit.resources.*
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
-import com.yet1other.bit.resources.*
+import com.yet1other.bit.resources.ic_gpp_bad
+import com.yet1other.bit.resources.profile_menu_unverify
 import com.yet1other.bit.ui.common.CircleIconButton
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The profile's more-options menu (Profile.dc.html "menu-paired"): link_off "Unpair fast transfer". An M3 menu on
+ * The profile's more-options menu (Profile.dc.html "menu-paired"): "Remove verification", link_off "Unpair fast transfer". An M3 menu on
  * surface-container-high with extra-small corners, at least 232 dp wide. It anchors to its parent: ProfileContent
  * calls it inside the Box of the More button.
  */
@@ -44,20 +46,22 @@ internal fun ProfileMenu(component: ProfileMenuComponent, modifier: Modifier = M
         shadowElevation = AppTokens.Elevation.level2,
     ) {
         model.items.forEach { item ->
-            when (item) {
-                ProfileMenuItem.UnpairFastTransfer -> DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.profile_menu_unpair), style = MaterialTheme.typography.bodyLarge) },
-                    onClick = { component.onItemClicked(item) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_link_off),
-                            contentDescription = null,
-                            modifier = Modifier.size(AppTokens.Size.icon),
-                        )
-                    },
-                    colors = MenuDefaults.itemColors(leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                )
+            val [label, icon] = when (item) {
+                ProfileMenuItem.RemoveVerification -> Res.string.profile_menu_unverify to Res.drawable.ic_gpp_bad
+                ProfileMenuItem.UnpairFastTransfer -> Res.string.profile_menu_unpair to Res.drawable.ic_link_off
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(label), style = MaterialTheme.typography.bodyLarge) },
+                onClick = { component.onItemClicked(item) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = null,
+                        modifier = Modifier.size(AppTokens.Size.icon),
+                    )
+                },
+                colors = MenuDefaults.itemColors(leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            )
         }
     }
 }
@@ -71,7 +75,7 @@ private fun ProfileMenuPreviewFrame(dark: Boolean) {
                 contentDescription = stringResource(Res.string.common_more_options),
                 onClick = {},
             )
-            ProfileMenu(PreviewProfileMenuComponent())
+            ProfileMenu(PreviewProfileMenuComponent(ProfileMenuItem.entries))
         }
     }
 }

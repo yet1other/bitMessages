@@ -21,9 +21,15 @@ import com.yet1other.bit.domain.peer.Peer
 import com.yet1other.bit.domain.peer.PeerId
 import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.block.PreviewBlockPeerComponent
+import com.yet1other.bit.feature.profile.dialog.unverify.DefaultUnverifyComponentFactory
+import com.yet1other.bit.feature.profile.dialog.unverify.UnverifyComponent
+import com.yet1other.bit.feature.profile.menu.more.DefaultProfileMenuComponentFactory
+import com.yet1other.bit.feature.profile.menu.more.ProfileMenuComponent
+import com.yet1other.bit.feature.profile.page.verify.FakeVerification
 import com.yet1other.bit.feature.profile.page.verify.PreviewVerifyComponent
 import com.yet1other.bit.feature.profile.page.verify.VerifyComponent
 import com.yet1other.bit.feature.profile.store.ProfileStoreFactory
+import com.yet1other.bit.feature.verify.PreviewConfirmCodeComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +76,7 @@ class ProfileComponentTest {
             return stored
         }
     }
+    private val verification = FakeVerification()
     private val lifecycle = LifecycleRegistry()
     private val outputs = mutableListOf<ProfileComponent.Output>()
 
@@ -94,6 +101,9 @@ class ProfileComponentTest {
                 if (output == BlockPeerComponent.Output.Blocked) header.value = header.value?.copy(peer = SAM.copy(blocked = true))
                 onOutput(if (stored) output else BlockPeerComponent.Output.NotSaved)
             } },
+            verify = { _, _, onOutput -> PreviewVerifyComponent(onOutput = onOutput) },
+            moreMenu = DefaultProfileMenuComponentFactory(),
+            unverify = DefaultUnverifyComponentFactory(verification),
         )(
             DefaultComponentContext(lifecycle),
             ChatId(3),
@@ -110,7 +120,7 @@ class ProfileComponentTest {
     }
 
     @Test
-    fun whatTheDefaultDoesNotOfferDoesNothing() {
+    fun whatIsNotOfferedDoesNothing() {
         val profile = profile()
 
         profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
@@ -165,6 +175,73 @@ class ProfileComponentTest {
         assertEquals(2, said)
     }
 
+    private fun ProfileComponent.verifyPage() = (pageSlot.value.child?.instance as? ProfileComponent.Page.Verify)?.component
+
+    private fun ProfileComponent.verifyButton() = model.value.actions.firstOrNull { it.action == ProfileComponent.ProfileAction.Verify }
+
+    @Test
+    fun verifyOpensThePageAndIsOffForAVerifiedOrBlockedPeer() {
+        val profile = profile()
+        assertNull(profile.verifyButton())
+
+        header.value = header.value?.copy(peer = SAM)
+        profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
+        assertNotNull(profile.verifyPage()).onCloseClicked()
+        assertNull(profile.verifyPage())
+
+        for (peer in listOf(SAM.copy(verified = true), SAM.copy(blocked = true), SAM.copy(verified = true, blocked = true))) {
+            header.value = header.value?.copy(peer = peer)
+            assertEquals(false, profile.verifyButton()?.enabled)
+            assertEquals(!peer.blocked, profile.model.value.peer.verified)
+            assertEquals(!peer.blocked, profile.model.value.hasMenu)
+            profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
+            assertNull(profile.verifyPage())
+        }
+    }
+
+    @Test
+    fun theVerifyPageLeadsToTheChatAndToTheBlockQuestion() {
+        header.value = header.value?.copy(peer = SAM)
+        val profile = profile()
+
+        profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
+        assertNotNull(profile.verifyPage()).onActionClicked(VerifyComponent.VerifyAction.MessagePeer)
+        assertEquals(listOf<ProfileComponent.Output>(ProfileComponent.Output.OpenChat(ChatId(3))), outputs)
+        assertNull(profile.verifyPage())
+
+        profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
+        assertNotNull(profile.verifyPage()).onActionClicked(VerifyComponent.VerifyAction.BlockPeer)
+        assertNull(profile.verifyPage())
+        assertNotNull(profile.dialog())
+    }
+
+    @Test
+    fun theMenuTakesAVerificationBackAfterAQuestion() = runTest(UnconfinedTestDispatcher()) {
+        header.value = header.value?.copy(peer = SAM.copy(verified = true))
+        val profile = profile()
+        var said = 0
+        backgroundScope.launch { profile.notSaved.collect { said++ } }
+        fun ask(): UnverifyComponent {
+            profile.onMoreClicked()
+            val menu = assertIs<ProfileComponent.Menu.More>(profile.menuSlot.value.child?.instance).component
+            assertEquals(listOf(ProfileMenuComponent.ProfileMenuItem.RemoveVerification), menu.model.value.items)
+            menu.onItemClicked(ProfileMenuComponent.ProfileMenuItem.RemoveVerification)
+            assertNull(profile.menuSlot.value.child)
+            return assertIs<ProfileComponent.Dialog.Unverify>(profile.dialogSlot.value.child?.instance).component
+        }
+
+        ask().onCancelClicked()
+        assertEquals(emptyList(), verification.unverified)
+        ask().onRemoveClicked()
+        assertEquals(listOf(SAM.id), verification.unverified)
+        assertEquals(0, said)
+
+        verification.stored = false
+        ask().onRemoveClicked()
+        assertEquals(1, said)
+        assertNull(profile.dialogSlot.value.child)
+    }
+
     @Test
     fun thePreviewWalksTheMutualScan() {
         val profile = PreviewProfileComponent(state = PreviewProfileComponent.State.Favorite, onOutput = { outputs += it })
@@ -172,7 +249,7 @@ class ProfileComponentTest {
         profile.onActionClicked(ProfileComponent.ProfileAction.Verify)
         val verify = assertIs<ProfileComponent.Page.Verify>(profile.pageSlot.value.child?.instance).component
         verify.onCodeScanned("bitmessage:fp:7c41")
-        assertEquals(VerifyComponent.Step.Waiting(PreviewVerifyComponent.CHECK_CODE), verify.model.value.step)
+        assertEquals(VerifyComponent.Step.Waiting(PreviewConfirmCodeComponent.CHECK_CODE), verify.model.value.step)
 
         verify.onActionClicked(VerifyComponent.VerifyAction.Cancel)
         assertNull(profile.pageSlot.value.child)
