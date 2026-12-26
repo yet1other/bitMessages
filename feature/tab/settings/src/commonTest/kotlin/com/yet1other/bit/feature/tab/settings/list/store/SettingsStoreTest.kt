@@ -18,7 +18,7 @@ import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
 import com.yet1other.bit.feature.tab.settings.FakeVerified
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.list.mapper.toModel
-import com.yet1other.bit.feature.tab.settings.list.mapper.toQrModel
+import com.yet1other.bit.feature.tab.settings.list.mapper.toQrIdentity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,8 +100,7 @@ class SettingsStoreTest {
         assertEquals("Ruslan", model.nickname)
         assertEquals("R", model.initial)
         assertEquals(Avatar.Shape(0, 0), model.avatar)
-        assertEquals("qr", store.state.toQrModel().qrText)
-        assertEquals(Avatar.Shape(0, 0), store.state.toQrModel().avatar)
+        assertEquals(Avatar.Shape(0, 0), store.state.toQrIdentity().avatar)
 
         identityState.value = IdentityState.Ready(MyIdentity("Sam", IdentityKeysView("3F2A 9C1E 77B0 D45A", 4, "qr", Avatar.Shape(0, 0)), Avatar.Shape(0, 0)))
         assertEquals("Sam", store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false).nickname)

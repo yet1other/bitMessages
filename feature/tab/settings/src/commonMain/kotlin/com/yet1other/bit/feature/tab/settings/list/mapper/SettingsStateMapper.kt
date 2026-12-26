@@ -41,10 +41,9 @@ internal fun SettingsStore.State.toModel(
     canEmergencyWipe = true,
 )
 
-internal fun SettingsStore.State.toQrModel() = MyQrCodeComponent.Model(
+internal fun SettingsStore.State.toQrIdentity() = MyQrCodeComponent.Identity(
     nickname = identity?.nickname.orEmpty(),
     initial = avatarInitial(identity?.nickname.orEmpty()),
     avatar = identity?.avatar,
     fingerprint = identity?.keys?.fingerprint.orEmpty(),
-    qrText = identity?.keys?.qrText.orEmpty(),
 )

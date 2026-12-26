@@ -66,7 +66,7 @@
     <!-- Проверка: мой код -->
     <string name="profile_verify_qr">Ваш QR-код. Меняется каждые 30 секунд</string>
     <string name="profile_verify_qr_changes">Код меняется каждые 30 секунд.</string>
-    <string name="profile_verify_friends">Друзья сканируют этот код, чтобы подтвердить вас.</string>
+    <string name="profile_verify_friends">Друзья сканируют этот код, чтобы проверить вас.</string>
 
     <!-- Проверка: номер безопасности -->
     <string name="profile_verify_compare_body">Сравните этот номер с собеседником (%1$s). На обоих телефонах он одинаковый.</string>

@@ -58,8 +58,7 @@
     <string name="ob_nickname_error">Введите имя</string>
     <string name="ob_no_recovery">Ваша личность есть только на этом телефоне. Восстановить её нельзя.</string>
     <string name="ob_qr_title">Ваш QR-код</string>
-    <string name="ob_qr_body">Друзья сканируют этот код, чтобы подтвердить вас.</string>
-    <string name="ob_qr_later">Сканирование появится вместе с подтверждением в следующей версии.</string>
+    <string name="ob_qr_body">При встрече друзья сканируют такой код, чтобы проверить вас. Действующий код: «Настройки», «Мой QR-код».</string>
     <string name="ob_qr_label">QR-код вашей личности</string>
     <string name="fingerprint">Отпечаток</string>
     <string name="settings_title">Настройки</string>

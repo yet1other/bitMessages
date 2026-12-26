@@ -1,8 +1,5 @@
 package com.yet1other.bit.ui.screens.profile.page.verify
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +32,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +42,6 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,15 +105,14 @@ import com.yet1other.bit.ui.common.AppLoadingIndicator
 import com.yet1other.bit.ui.common.CircleIconButton
 import com.yet1other.bit.ui.common.FloatingTopBar
 import com.yet1other.bit.ui.common.NotSavedSnackbar
-import com.yet1other.bit.ui.common.QrTile
 import com.yet1other.bit.ui.common.peerNameText
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.screens.verify.CheckCodeBox
 import com.yet1other.bit.ui.screens.verify.ConfirmCodeDialog
+import com.yet1other.bit.ui.screens.verify.RotatingQrCode
 import com.yet1other.bit.ui.screens.verify.VerifyPeerRow
 import com.yet1other.bit.ui.screens.verify.mono
 import com.yet1other.bit.ui.screens.verify.spelledGroups
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -359,47 +352,7 @@ private fun CameraRefused(name: String) {
  */
 @Composable
 private fun ColumnScope.MyCodeStep(code: ShownCode?) {
-    val reduce = rememberAppMotion().reduceMotion
-    val remaining = remember(code?.qrText) { Animatable(if (code == null) 0f else 1f) }
-    LaunchedEffect(code?.qrText, reduce) {
-        when {
-            code == null -> Unit
-            reduce -> for (second in QR_SECONDS downTo 0) {
-                remaining.snapTo(second / QR_SECONDS.toFloat())
-                delay(1_000)
-            }
-            else -> {
-                remaining.snapTo(1f)
-                remaining.animateTo(0f, tween(QR_SECONDS * 1_000, easing = LinearEasing))
-            }
-        }
-    }
-    QrTile(
-        text = code?.qrText.orEmpty(),
-        description = stringResource(Res.string.profile_verify_qr),
-        modifier = Modifier.align(Alignment.CenterHorizontally).keepScreenOn(),
-    )
-    Column(
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LinearProgressIndicator(
-            progress = { remaining.value },
-            modifier = Modifier.width(248.dp).clearAndSetSemantics { },
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            strokeCap = ProgressIndicatorDefaults.LinearStrokeCap,
-            gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize,
-            drawStopIndicator = {},
-        )
-        Text(
-            text = stringResource(Res.string.profile_verify_qr_changes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
+    RotatingQrCode(code?.qrText, Modifier.align(Alignment.CenterHorizontally))
     val fingerprintLabel = code?.let { stringResource(Res.string.profile_fingerprint_a11y, it.fingerprint.joinToString(", ")) }
     Text(
         text = (code?.fingerprint ?: List(8) { "0000" }).joinToString(" "),
@@ -669,8 +622,6 @@ private fun buttonShapes(height: Dp): ButtonShapes {
     val shapes = ButtonDefaults.shapesFor(height)
     return if (rememberAppMotion().reduceMotion) ButtonShapes(shapes.shape, shapes.shape) else shapes
 }
-
-private const val QR_SECONDS = 30
 
 @Composable
 private fun VerifyPreview(step: Step, dark: Boolean, confirm: Boolean = false) {

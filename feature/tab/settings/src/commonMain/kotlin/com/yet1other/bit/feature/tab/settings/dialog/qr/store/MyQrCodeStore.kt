@@ -1,0 +1,29 @@
+package com.yet1other.bit.feature.tab.settings.dialog.qr.store
+
+import com.arkivanov.mvikotlin.core.store.Store
+import com.yet1other.bit.domain.verify.MyCode
+import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent.Outcome
+
+internal interface MyQrCodeStore : Store<MyQrCodeStore.Intent, MyQrCodeStore.State, Nothing> {
+
+    sealed interface Intent {
+        data object ShowCode : Intent
+
+        /** The user answered the question of somebody who scanned the code. */
+        data class Answered(val outcome: Outcome) : Intent
+    }
+
+    /** [code]: only while it is on screen with the app in front. */
+    data class State(val code: MyCode? = null, val outcome: Outcome? = null)
+
+    sealed interface Action {
+        data object Observe : Action
+    }
+
+    sealed interface Msg {
+        data class CodeChanged(val code: MyCode?) : Msg
+
+        /** Null: back to the code. */
+        data class OutcomeChanged(val outcome: Outcome?) : Msg
+    }
+}
