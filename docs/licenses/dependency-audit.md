@@ -43,7 +43,7 @@ Result: **no blocking (GPL-family) code, and nothing named "Bada" exists in the 
 | cryptography-kotlin | `dev.whyoleg.cryptography:cryptography-{core,random,provider-jdk-bc,provider-cryptokit,bigint,serialization-*}:0.6.0` | Apache-2.0 (POM) | Android + iOS | Compatible with GPLv3 |
 | Blue Falcon | `dev.bluefalcon:blue-falcon-{core,peripheral,engine-android,engine-ios}:3.8.2` (from Maven Central; the main build has no `mavenLocal`, so the `3.7.17-*` builds in `~/.m2` are not used) | Apache-2.0 (POM) | Android + iOS | Compatible with GPLv3 |
 | KSafe | `eu.anifantakis:ksafe:3.3.2` (Android → `datastore-preferences`; iOS → `datastore-preferences-core` + Keychain) | Apache-2.0 (POM) | Android + iOS | Compatible with GPLv3 |
-| Google Play / Firebase | none | none | No | Not present. The only `com.google.*` artifact is `guava:listenablefuture`. |
+| Google Play / Firebase | none | none | No | Not present. The `com.google.*` artifacts are open libraries that CameraX brings (Guava, Dagger, annotations), see the next rows. |
 | AndroidX / Jetpack Compose | ~200 `androidx.*` artifacts | Apache-2.0 (POMs) | Android (and some on iOS through the JetBrains forks) | Compatible with GPLv3. None of them are proprietary Play libraries. |
 | Kermit | `co.touchlab:kermit:2.2.0` (+ `kermit-core`) | Apache-2.0 (POM) | Android + iOS | Compatible |
 | Metro | `dev.zacsweers.metro:runtime:1.6.0` (shipped) + compiler / gradle-plugin (build only) | Apache-2.0 (POM) | runtime yes | Compatible |
@@ -53,6 +53,9 @@ Result: **no blocking (GPL-family) code, and nothing named "Bada" exists in the 
 | AboutLibraries | `com.mikepenz:aboutlibraries-core:15.3.0` (shipped: reads the Licenses page's list) + `com.mikepenz.aboutlibraries.plugin` 15.3.0 (build only: writes the list) | Apache-2.0 (POM, mikepenz/AboutLibraries LICENSE) | Android + iOS | Compatible with GPLv3 (added 2026-12-16) |
 | org.json | `org.json:json:20260814` | Public Domain (POM) | No (core:resources host tests only) | Compatible |
 | Grant | `dev.brewkits:grant-{core,bluetooth,camera}:3.0.0` (shipped; on Android it moves `androidx.fragment:fragment` from 1.6.2 to 1.8.9) + `grant-testing` (host and iOS tests only) | Apache-2.0 (POM, brewkits/Grant LICENSE) | Android + iOS | Compatible with GPLv3 (added 2026-12-22, ADR-056) |
+| CameraX | `androidx.camera:camera-{core,common,camera2,camera2-pipe,lifecycle,compose}`, `androidx.camera.viewfinder:viewfinder-{core,compose}`, `androidx.camera.featurecombinationquery`, all 1.7.0 | Apache-2.0 (POM); `camera-core` contains libyuv (BSD-3-Clause) | Android | Compatible (added 2026-12-26, ADR-013). The libyuv notice is in the licences list |
+| zxing-cpp | `io.github.zxing-cpp:android:3.2.2` | Apache-2.0 (POM) | Android | Compatible (added 2026-12-26, ADR-013). Reads pictures from strangers: keep it on the newest version |
+| Brought by CameraX | `concurrent-futures-ktx` 1.1.0, `core-backported-fixes` 1.0.0, `exifinterface` 1.4.2, `kotlinx-coroutines-guava` 1.11.0, `guava` 33.2.1 with `failureaccess` 1.0.2, `dagger` 2.59, `javax.inject` 1, `jakarta.inject-api` 2.0.1, `auto-value-annotations` 1.6.3, `error_prone_annotations` 2.26.1, `jsr305` 3.0.2; `checker-qual` 3.42.0 | Apache-2.0; `checker-qual` MIT | Android | Compatible |
 
 ## 2. Copyleft (GPL / LGPL / AGPL / MPL / EPL) dependencies and the App Store permission
 
