@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -118,7 +119,8 @@ private fun Code(identity: MyQrCodeComponent.Identity, qrText: String?) {
     FingerprintBlock(
         label = stringResource(Res.string.fingerprint),
         fingerprint = identity.fingerprint,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = fingerprintLabel },
+        // 5 and 3 groups, as on the Verify page.
+        modifier = Modifier.widthIn(max = 288.dp).clearAndSetSemantics { contentDescription = fingerprintLabel },
     )
     Text(
         text = stringResource(Res.string.profile_verify_friends),
