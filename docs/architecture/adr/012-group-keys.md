@@ -1,6 +1,6 @@
 # ADR-012: Groups: epoch key, signed roster, sender ratchet
 
-Status: Accepted (fixed decision) · 2026-11-27
+Status: Accepted (fixed decision) · 2026-11-27 · detailed and corrected by [ADR-061](061-groups.md) (epochs, acks, key store writes, size)
 
 ## Context
 Fixed: epoch key; roster signed by the creator; per-sender hash ratchet from the epoch key; signed messages;

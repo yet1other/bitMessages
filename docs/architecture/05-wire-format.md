@@ -150,7 +150,7 @@ The check code of the two phones is never sent; how it is computed: ADR-013, ame
 | Private text | 4 096 B UTF-8 (fragmented) |
 | Live area text | 500 B (single packet) |
 | Nickname | 32 B; status text 60 B |
-| Group | 16 members (ADR-024), name 48 B |
+| Group | 50 members ([ADR-061](adr/061-groups.md)), name 48 B |
 | Photo | 128 KiB, in parts, relays too ([ADR-049](adr/049-photos-and-files.md)) |
 | File over Bluetooth | 1 MB, direct link only; no relayed file data (ADR-023, ADR-049) |
 | Avatar | 8 KiB |

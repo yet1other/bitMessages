@@ -1,6 +1,6 @@
 # ADR-024: Group size 16 or 32
 
-Status: **Decided** by the developer · 2026-11-27: 16
+Status: Replaced by [ADR-061](061-groups.md) (50) on 2026-12-26 · decided 2026-11-27: 16
 
 ## Context
 The design already shows "8 of 16" and the developer note "Group: maximum 16 members".
