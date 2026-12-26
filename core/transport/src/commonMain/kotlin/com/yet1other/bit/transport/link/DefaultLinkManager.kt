@@ -4,7 +4,9 @@ import com.yet1other.bit.common.Log
 import com.yet1other.bit.common.bytes.Decoded
 import com.yet1other.bit.common.state.ActorStateOwner
 import com.yet1other.bit.common.state.MonotonicClock
+import com.yet1other.bit.common.state.Next
 import com.yet1other.bit.common.state.RandomBytes
+import com.yet1other.bit.common.state.Reducer
 import com.yet1other.bit.common.state.Timers
 import com.yet1other.bit.transport.Channel
 import com.yet1other.bit.transport.AnnounceRequest
@@ -122,11 +124,18 @@ class DefaultLinkManager(
     private var stuckReopenDrops = 0
     private var stuckReopenIdleLogged = false
 
+    /**
+     * Start, Stop and Drained, in order: nothing repeats one that was lost. In the owner's inbox they are only the sign
+     * to look here. An inbox that refuses the sign is full, so the owner looks here before the next event it takes.
+     * They may pass events that already waited. No bound: a caller's start or stop, and one Drained per link.
+     */
+    private val certain = KChannel<LinkEvent>(KChannel.UNLIMITED)
+
     private val owner = ActorStateOwner(
         scope = scope,
         initial = LinkManagerState(self = self, budget = budget),
-        reducer = linkUpRecorder.recording(LinkReducer()),
-        onDrop = { Log.w(TAG, "inbox full, dropped ${it::class.simpleName}") },
+        reducer = certainFirst(linkUpRecorder.recording(LinkReducer())),
+        onDrop = { if (!it.isCertain()) Log.w(TAG, "inbox full, dropped ${it::class.simpleName}") },
         interpret = ::interpret,
     )
 
@@ -143,7 +152,28 @@ class DefaultLinkManager(
     override val announceRequests: Flow<AnnounceRequest> = announceRequestFlow.asSharedFlow()
     override val linkUps: Flow<LinkUpEvent> = linkUpRecorder.events
 
-    override fun offer(event: LinkEvent): Boolean = owner.offer(event)
+    /** False: the inbox is full and [event] is lost. Never for Start, Stop and Drained. */
+    override fun offer(event: LinkEvent): Boolean {
+        if (!event.isCertain()) return owner.offer(event)
+        certain.trySend(event)
+        owner.offer(event)
+        return true
+    }
+
+    private fun LinkEvent.isCertain() = this is LinkEvent.Start || this is LinkEvent.Stop || this is LinkEvent.Drained
+
+    private fun certainFirst(reducer: Reducer<LinkManagerState, LinkEvent, LinkEffect>) =
+        Reducer<LinkManagerState, LinkEvent, LinkEffect> { state, event ->
+            var now = state
+            val effects = ArrayList<LinkEffect>()
+            fun take(next: Next<LinkManagerState, LinkEffect>) {
+                now = next.state
+                effects += next.effects
+            }
+            while (true) take(reducer.reduce(now, certain.tryReceive().getOrNull() ?: break))
+            if (!event.isCertain()) take(reducer.reduce(now, event))
+            Next(now, effects)
+        }
 
     override fun start() {
         if (radioJob == null) radioJob = scope.launch { radio.events.collect(::onRadio) }

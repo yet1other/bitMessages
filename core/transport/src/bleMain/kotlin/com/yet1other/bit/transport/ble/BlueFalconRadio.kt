@@ -193,7 +193,11 @@ class BlueFalconRadio(
         scope.launch { engine.rssiUpdates.collect { (uuid, _) -> sighted(uuid) } }
         scope.launch {
             engine.connectionStateUpdates.collect { update ->
-                if (update.state == BluetoothPeripheralState.Disconnected) centralGone(update.peripheral.uuid)
+                when (update.state) {
+                    BluetoothPeripheralState.Disconnected -> centralGone(update.peripheral.uuid)
+                    BluetoothPeripheralState.Connected -> hangUpUnwanted(update.peripheral)
+                    else -> Unit
+                }
             }
         }
         scope.launch {
@@ -498,6 +502,16 @@ class BlueFalconRadio(
 
     private fun current(p: BluetoothPeripheral, uuid: Uuid): BluetoothCharacteristic? =
         p.services.firstOrNull { it.uuid == GattProfile.SERVICE }?.characteristics?.firstOrNull { it.uuid == uuid }
+
+    /**
+     * The engine's connect runs on its own, so it can come up after [disconnect], which found nothing to end and
+     * forgot the connection. Nobody waits for it then, and it would stay for as long as the neighbor holds it.
+     */
+    private suspend fun hangUpUnwanted(peripheral: BluetoothPeripheral) {
+        if (stateLock.withLock { peripheral.uuid in centrals }) return
+        Log.d(TAG, "a connection nobody waits for came up, hanging up")
+        runCatching { engine.disconnect(peripheral) }
+    }
 
     private suspend fun centralGone(uuid: String) {
         val connection = stateLock.withLock { centrals.remove(uuid) } ?: return
