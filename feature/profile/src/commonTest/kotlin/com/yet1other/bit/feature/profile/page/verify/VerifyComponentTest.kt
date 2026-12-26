@@ -4,6 +4,7 @@ import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.resume
+import com.arkivanov.essenty.lifecycle.stop
 import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
@@ -71,13 +72,14 @@ class VerifyComponentTest {
             onOutput(
                 when (output) {
                     is ConfirmCodeComponent.Output.Matched -> output.copy(peer = asker)
-                    is ConfirmCodeComponent.Output.Different -> output.copy(peer = asker)
+                    is ConfirmCodeComponent.Output.Different -> output.copy(peer = asker, markStays = markStays)
                     else -> output
                 },
             )
         }
     }
     private var asker = sam.value
+    private var markStays = false
 
     @BeforeTest
     fun setUp() {
@@ -156,6 +158,7 @@ class VerifyComponentTest {
 
             assertEquals(result, page.result)
             assertEquals("Nino".takeIf { result == VerifyResult.OtherPerson }, (page.step as Step.Result).other?.nickname)
+            assertEquals(result == VerifyResult.OtherPerson, (page.step as Step.Result).withCodes)
             assertEquals("Sam", page.model.value.peer.name.nickname)
             if (result != VerifyResult.Blocked) {
                 page.onActionClicked(VerifyAction.TryAgain)
@@ -228,6 +231,7 @@ class VerifyComponentTest {
         verification.asked.value = request(1, nino)
         (page.dialogSlot.value.child?.instance as VerifyComponent.Dialog.ConfirmCode).component.onMatchClicked()
         assertEquals("Nino", page.model.value.peer.name.nickname)
+        assertEquals(true, (page.step as Step.Result).withCodes)
         assertEquals(listOf(VerifyAction.Done), page.model.value.actions)
 
         verification.asked.value = request(2, nino)
@@ -296,6 +300,56 @@ class VerifyComponentTest {
         assertEquals(Step.MyCode(null), page.step)
         assertEquals(false, page.model.value.canScan)
         assertEquals(1, verification.showing)
+    }
+
+    @Test
+    fun withoutACameraTheSafetyNumberIsStillThere() = test {
+        val page = page()
+        page.onCameraChanged(CameraAccess.Missing)
+
+        page.onCompareClicked()
+        assertEquals(Step.Compare(SafetyNumberState.Loading), page.step)
+        assertEquals(0, verification.showing)
+    }
+
+    @Test
+    fun aCameraThatDoesNotOpenSaysSoAndCanBeTriedAgain() = test {
+        val page = scanner()
+        page.onCameraChanged(CameraAccess.Failed)
+        assertEquals(Step.Scan(Camera.Failed), page.step)
+        assertEquals(true, page.model.value.canScan)
+
+        page.onCameraChanged(CameraAccess.Allowed)
+        assertEquals(Step.Scan(Camera.Allowed), page.step)
+    }
+
+    @Test
+    fun behindAnotherTabThereIsNoCodeAndNoQuestion() = test {
+        val page = scanner()
+        page.onMethodSelected(Method.MyCode)
+        verification.codes.emit(MyCode("BM1:1", listOf("3F2A")))
+
+        lifecycle.stop()
+        assertEquals(0, verification.showing)
+        assertEquals(Step.MyCode(null), page.step)
+        verification.asked.value = request(1)
+        assertNull(page.dialogSlot.value.child)
+
+        lifecycle.resume()
+        assertEquals(1, verification.showing)
+        assertEquals(Step.MyCode(null), page.step)
+        assertNotNull(page.dialogSlot.value.child)
+    }
+
+    @Test
+    fun differentCodesSayWhenAnEarlierMarkStays() = test {
+        markStays = true
+        val page = scanner()
+        verification.asked.value = request(1)
+        (page.dialogSlot.value.child?.instance as VerifyComponent.Dialog.ConfirmCode).component.onDifferentClicked()
+
+        assertEquals(Step.Result(VerifyResult.CodesDifferent, markStays = true), page.step)
+        assertEquals(true, VerifyAction.BlockPeer in page.model.value.actions)
     }
 
     @Test

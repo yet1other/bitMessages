@@ -33,7 +33,10 @@ class ConfirmCodeComponentTest {
     private val sam = PreviewConfirmCodeComponent.SAM
     private val asked = MutableStateFlow<VerifyRequest?>(request(1, nickname = null))
     private val answers = mutableListOf<Pair<Long, Boolean>>()
+    private val unverified = mutableListOf<PeerId>()
+    private var forgotten = true
     private var answered = CompletableDeferred(true)
+    private val dispatcher = UnconfinedTestDispatcher()
     private val verification = object : VerificationRepository {
         override val myCode: Flow<MyCode> = emptyFlow()
         override fun scan(text: String, expected: PeerId?): Flow<ScanStep> = emptyFlow()
@@ -46,7 +49,10 @@ class ConfirmCodeComponentTest {
         }
         override fun safetyNumber(peer: PeerId): Flow<SafetyNumber?> = emptyFlow()
         override suspend fun confirmSafetyNumber(peer: PeerId): Boolean = false
-        override suspend fun unverify(peer: PeerId): Boolean = false
+        override suspend fun unverify(peer: PeerId): Boolean {
+            unverified += peer
+            return forgotten
+        }
         override val verified: Flow<List<VerifiedPeer>> = emptyFlow()
     }
     private val lifecycle = LifecycleRegistry()
@@ -54,7 +60,7 @@ class ConfirmCodeComponentTest {
 
     @BeforeTest
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(dispatcher)
         lifecycle.resume()
     }
 
@@ -67,7 +73,33 @@ class ConfirmCodeComponentTest {
     private fun request(id: Long, nickname: String?) =
         VerifyRequest(id, sam.copy(nickname = nickname), listOf("7C41", "E0B2", "5A9D", "33F8", "C1E6", "08AB", "92D4", "6F17"), CheckCode(listOf("A7F3", "09C2")))
 
-    private fun confirm() = DefaultConfirmCodeComponentFactory(verification)(DefaultComponentContext(lifecycle), asked.value!!) { outputs += it }
+    /** Just opened: it takes no answer yet. */
+    private fun opened() = DefaultConfirmCodeComponentFactory(verification)(DefaultComponentContext(lifecycle), asked.value!!) { outputs += it }
+
+    private fun confirm() = opened().also { pass(1_000) }
+
+    private fun pass(millis: Long) {
+        dispatcher.scheduler.advanceTimeBy(millis)
+        dispatcher.scheduler.runCurrent()
+    }
+
+    @Test
+    fun theFirstSecondTakesNoAnswer() {
+        val confirm = opened()
+        pass(999)
+        assertEquals(false, confirm.model.value.canAnswer)
+        confirm.onMatchClicked()
+        confirm.onDifferentClicked()
+        // A name that arrives does not start the second anew, and does not end it.
+        asked.value = request(1, "Sam K.")
+        assertEquals(false, confirm.model.value.canAnswer)
+        assertEquals(emptyList(), answers)
+
+        pass(1)
+        assertEquals(true, confirm.model.value.canAnswer)
+        confirm.onMatchClicked()
+        assertEquals(listOf(1L to true), answers)
+    }
 
     @Test
     fun itNamesThePersonWithTheStartOfTheFingerprintAndANameCanStillArrive() {
@@ -96,13 +128,32 @@ class ConfirmCodeComponentTest {
     }
 
     @Test
-    fun differentCodesAndAnAnswerThatCameTooLate() {
-        confirm().onDifferentClicked()
-        asked.value = request(2, null)
+    fun aMatchThatCameTooLateCountsForNothing() {
         answered = CompletableDeferred(false)
         confirm().onMatchClicked()
 
-        assertEquals(listOf(Output.Different(sam.copy(nickname = null)), Output.TooLate(sam.copy(nickname = null))), outputs.filter { it != Output.Gone })
+        assertEquals(listOf<Output>(Output.TooLate(sam.copy(nickname = null))), outputs)
+        assertEquals(emptyList(), unverified)
+    }
+
+    @Test
+    fun differentCodesWarnAlsoWhenTheAnswerCameTooLateAndTakeAnEarlierMarkBack() {
+        val peer = sam.copy(nickname = null)
+        confirm().onDifferentClicked()
+        assertEquals(listOf<Output>(Output.Different(peer)), outputs)
+        // The answer itself ends it.
+        assertEquals(emptyList(), unverified)
+
+        answered = CompletableDeferred(false)
+        asked.value = request(2, null)
+        confirm().onDifferentClicked()
+        assertEquals(Output.Different(peer), outputs.last())
+        assertEquals(listOf(peer.id), unverified)
+
+        forgotten = false
+        asked.value = request(3, null)
+        confirm().onDifferentClicked()
+        assertEquals(Output.Different(peer, markStays = true), outputs.last())
     }
 
     @Test

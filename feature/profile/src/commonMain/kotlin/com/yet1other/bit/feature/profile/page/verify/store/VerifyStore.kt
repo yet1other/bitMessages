@@ -23,7 +23,10 @@ internal interface VerifyStore : Store<VerifyStore.Intent, VerifyStore.State, Ve
         data object NumbersDiffer : Intent
 
         /** The user answered the question of [peer], who scanned the code of this phone. */
-        data class Answered(val result: VerifyResult, val peer: Peer) : Intent
+        data class Answered(val result: VerifyResult, val peer: Peer, val markStays: Boolean = false) : Intent
+
+        /** Whether the page is on screen; not so behind another tab. */
+        data class Started(val started: Boolean) : Intent
     }
 
     data class State(
@@ -33,7 +36,7 @@ internal interface VerifyStore : Store<VerifyStore.Intent, VerifyStore.State, Ve
         val step: Step = Step.Scan,
         /** Null until the system said. */
         val camera: CameraAccess? = null,
-        /** Only at [Step.MyCode] with the app in front. */
+        /** Only at [Step.MyCode] while somebody can see it. */
         val myCode: MyCode? = null,
     )
 
@@ -46,7 +49,12 @@ internal interface VerifyStore : Store<VerifyStore.Intent, VerifyStore.State, Ve
         data class Waiting(val checkCode: CheckCode? = null) : Step
 
         /** [about]: null for the peer of the page. [other]: of [VerifyResult.OtherPerson]. */
-        data class Result(val result: VerifyResult, val about: Peer? = null, val other: Peer? = null) : Step
+        data class Result(
+            val result: VerifyResult,
+            val about: Peer? = null,
+            val other: Peer? = null,
+            val markStays: Boolean = false,
+        ) : Step
     }
 
     sealed interface Label {

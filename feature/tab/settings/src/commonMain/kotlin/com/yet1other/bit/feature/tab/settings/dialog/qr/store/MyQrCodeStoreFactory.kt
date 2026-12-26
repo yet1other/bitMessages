@@ -9,7 +9,10 @@ import com.yet1other.bit.domain.device.AppPresence
 import com.yet1other.bit.domain.verify.VerificationRepository
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** A phone that shows no code cannot be asked anything, so it is collected only while somebody can see it. */
@@ -32,6 +35,7 @@ internal class MyQrCodeStoreFactory(
         CoroutineExecutor<MyQrCodeStore.Intent, MyQrCodeStore.Action, MyQrCodeStore.State, MyQrCodeStore.Msg, Nothing>() {
 
         private var showing: Job? = null
+        private val started = MutableStateFlow(false)
 
         override fun executeAction(action: MyQrCodeStore.Action) {
             when (action) {
@@ -45,7 +49,8 @@ internal class MyQrCodeStoreFactory(
                     dispatch(MyQrCodeStore.Msg.OutcomeChanged(null))
                     show()
                 }
-                is MyQrCodeStore.Intent.Answered -> {
+                is MyQrCodeStore.Intent.Started -> started.value = intent.started
+                is MyQrCodeStore.Intent.OutcomeChanged -> {
                     showing?.cancel()
                     dispatch(MyQrCodeStore.Msg.OutcomeChanged(intent.outcome))
                 }
@@ -55,8 +60,8 @@ internal class MyQrCodeStoreFactory(
         private fun show() {
             showing?.cancel()
             showing = scope.launch {
-                presence.onScreen.collectLatest { onScreen ->
-                    if (onScreen) {
+                combine(presence.onScreen, started) { app, page -> app && page }.distinctUntilChanged().collectLatest { seen ->
+                    if (seen) {
                         verification.myCode.collect { dispatch(MyQrCodeStore.Msg.CodeChanged(it)) }
                     } else {
                         dispatch(MyQrCodeStore.Msg.CodeChanged(null))

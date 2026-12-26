@@ -4,6 +4,7 @@ import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.yet1other.bit.domain.peer.Avatar
+import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent.Dialog
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent.Outcome
 
@@ -25,6 +26,10 @@ class PreviewMyQrCodeComponent(outcome: Outcome? = null) : MyQrCodeComponent {
     override val model: Value<MyQrCodeComponent.Model> = state
 
     override val dialogSlot: Value<ChildSlot<*, Dialog>> = MutableValue(ChildSlot<Any, Dialog>())
+
+    override val blockSlot: Value<ChildSlot<*, BlockPeerComponent>> = MutableValue(ChildSlot<Any, BlockPeerComponent>())
+
+    override fun onBlockClicked() = Unit
 
     override fun onShowCodeClicked() {
         state.value = state.value.copy(outcome = null)

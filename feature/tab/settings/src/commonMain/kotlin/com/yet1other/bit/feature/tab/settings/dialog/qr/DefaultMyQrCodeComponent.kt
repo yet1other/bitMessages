@@ -7,25 +7,26 @@ import com.arkivanov.decompose.router.slot.activate
 import com.arkivanov.decompose.router.slot.childSlot
 import com.arkivanov.decompose.router.slot.dismiss
 import com.arkivanov.decompose.value.Value
+import com.arkivanov.essenty.lifecycle.subscribe
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.yet1other.bit.common.decompose.asValue
 import com.yet1other.bit.common.decompose.combine
-import com.yet1other.bit.common.decompose.coroutineScope
 import com.yet1other.bit.domain.verify.VerificationRepository
-import com.yet1other.bit.domain.verify.VerifyRequest
+import com.yet1other.bit.feature.block.BlockPeerComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent.Dialog
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent.Outcome
 import com.yet1other.bit.feature.tab.settings.dialog.qr.mapper.toModel
 import com.yet1other.bit.feature.tab.settings.dialog.qr.store.MyQrCodeStore
 import com.yet1other.bit.feature.tab.settings.dialog.qr.store.MyQrCodeStoreFactory
 import com.yet1other.bit.feature.verify.ConfirmCodeComponent
+import com.yet1other.bit.feature.verify.confirmCodeSlot
 import dev.zacsweers.metro.Inject
-import kotlinx.coroutines.launch
 
 internal class DefaultMyQrCodeComponent(
     componentContext: ComponentContext,
     storeFactory: MyQrCodeStoreFactory,
-    private val confirmCode: ConfirmCodeComponent.Factory,
+    confirmCode: ConfirmCodeComponent.Factory,
+    private val blockPeer: BlockPeerComponent.Factory,
     verification: VerificationRepository,
     identity: Value<MyQrCodeComponent.Identity>,
     private val onClose: () -> Unit,
@@ -35,54 +36,64 @@ internal class DefaultMyQrCodeComponent(
 
     override val model: Value<MyQrCodeComponent.Model> = combine(store.asValue(), identity) { state, own -> state.toModel(own) }
 
-    private val dialogNavigation = SlotNavigation<Question>()
+    override val dialogSlot: Value<ChildSlot<*, Dialog>> =
+        confirmCodeSlot(key = "dialog", verification, confirmCode, dialog = Dialog::ConfirmCode, onAnswered = ::onAnswered)
 
-    /** Never saved: a question is over long before a new process could ask it. */
-    override val dialogSlot: Value<ChildSlot<*, Dialog>> = childSlot(
-        source = dialogNavigation,
+    private val blockNavigation = SlotNavigation<Outcome>()
+
+    /** Never saved, as the [Outcome] it is about. */
+    override val blockSlot: Value<ChildSlot<*, BlockPeerComponent>> = childSlot(
+        source = blockNavigation,
         serializer = null,
-        key = "dialog",
-        childFactory = { question, context -> Dialog.ConfirmCode(confirmCode(context, question.request, ::onAnswered)) },
+        key = "block",
+        childFactory = { about, context -> blockPeer(context, about.peer, about.name.nickname) { onBlockOutput(about, it) } },
     )
 
     init {
-        coroutineScope().launch {
-            verification.request.collect { if (it != null) dialogNavigation.activate(Question(it)) }
+        lifecycle.subscribe(
+            onStart = { store.accept(MyQrCodeStore.Intent.Started(true)) },
+            onStop = { store.accept(MyQrCodeStore.Intent.Started(false)) },
+        )
+    }
+
+    private fun onAnswered(answer: ConfirmCodeComponent.Output.Answered) {
+        val kind = when (answer) {
+            is ConfirmCodeComponent.Output.Matched -> Outcome.Kind.Verified
+            is ConfirmCodeComponent.Output.Different -> if (answer.markStays) Outcome.Kind.DifferentMarkStays else Outcome.Kind.Different
+            is ConfirmCodeComponent.Output.TooLate -> Outcome.Kind.TooLate
+        }
+        store.accept(MyQrCodeStore.Intent.OutcomeChanged(Outcome(kind, answer.peer.id, answer.peer.name)))
+    }
+
+    private fun onBlockOutput(about: Outcome, output: BlockPeerComponent.Output) {
+        blockNavigation.dismiss()
+        when (output) {
+            BlockPeerComponent.Output.Blocked -> store.accept(MyQrCodeStore.Intent.OutcomeChanged(about.copy(kind = Outcome.Kind.Blocked)))
+            BlockPeerComponent.Output.NotSaved -> store.accept(MyQrCodeStore.Intent.OutcomeChanged(about.copy(blockNotSaved = true)))
+            BlockPeerComponent.Output.Cancelled -> Unit
         }
     }
 
-    private fun onAnswered(output: ConfirmCodeComponent.Output) {
-        dialogNavigation.dismiss()
-        val outcome = when (output) {
-            is ConfirmCodeComponent.Output.Matched -> Outcome(Outcome.Kind.Verified, output.peer.name)
-            is ConfirmCodeComponent.Output.Different -> Outcome(Outcome.Kind.Different, output.peer.name)
-            is ConfirmCodeComponent.Output.TooLate -> Outcome(Outcome.Kind.TooLate, output.peer.name)
-            ConfirmCodeComponent.Output.Gone -> return
-        }
-        store.accept(MyQrCodeStore.Intent.Answered(outcome))
+    override fun onBlockClicked() {
+        model.value.outcome?.takeIf { it.canBlock }?.let { blockNavigation.activate(it) }
     }
 
     override fun onShowCodeClicked() = store.accept(MyQrCodeStore.Intent.ShowCode)
 
     override fun onCloseClicked() = onClose()
-
-    /** One question is one dialog, also when a name arrives and the request comes again. */
-    private class Question(val request: VerifyRequest) {
-        override fun equals(other: Any?): Boolean = other is Question && other.request.id == request.id
-
-        override fun hashCode(): Int = request.id.hashCode()
-    }
 }
 
 @Inject
 internal class DefaultMyQrCodeComponentFactory(
     private val storeFactory: MyQrCodeStoreFactory,
     private val confirmCode: ConfirmCodeComponent.Factory,
+    private val blockPeer: BlockPeerComponent.Factory,
     private val verification: VerificationRepository,
 ) : MyQrCodeComponent.Factory {
     override fun invoke(
         componentContext: ComponentContext,
         identity: Value<MyQrCodeComponent.Identity>,
         onClose: () -> Unit,
-    ): MyQrCodeComponent = DefaultMyQrCodeComponent(componentContext, storeFactory, confirmCode, verification, identity, onClose)
+    ): MyQrCodeComponent =
+        DefaultMyQrCodeComponent(componentContext, storeFactory, confirmCode, blockPeer, verification, identity, onClose)
 }

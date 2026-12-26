@@ -19,7 +19,10 @@ import com.yet1other.bit.feature.profile.page.verify.store.VerifyStore.State
 import com.yet1other.bit.feature.profile.page.verify.store.VerifyStore.Step
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Inject
@@ -42,6 +45,8 @@ internal class VerifyStoreFactory(
 
         /** What the step on screen needs: the wait, the own code, the safety number. It ends with the step, so a late answer changes nothing. */
         private var work: Job? = null
+
+        private val started = MutableStateFlow(false)
 
         /** Being stored: a second tap adds nothing. */
         private var confirming = false
@@ -72,14 +77,15 @@ internal class VerifyStoreFactory(
                 is Intent.CodeScanned -> if (state().step == Step.Scan) scan(intent.text)
                 Intent.NumbersMatch -> confirm()
                 Intent.NumbersDiffer -> if (state().step is Step.Compare) goTo(Step.Result(VerifyResult.Mismatch))
-                is Intent.Answered -> goTo(Step.Result(intent.result, about = intent.peer))
+                is Intent.Answered -> goTo(Step.Result(intent.result, about = intent.peer, markStays = intent.markStays))
+                is Intent.Started -> started.value = intent.started
             }
         }
 
         /** Only while somebody can see it: a phone that shows no code cannot be asked anything. */
         private fun showMyCode() = goTo(Step.MyCode) {
-            presence.onScreen.collectLatest { onScreen ->
-                if (onScreen) verification.myCode.collect { dispatch(Msg.MyCodeChanged(it)) } else dispatch(Msg.MyCodeChanged(null))
+            combine(presence.onScreen, started) { app, page -> app && page }.distinctUntilChanged().collectLatest { seen ->
+                if (seen) verification.myCode.collect { dispatch(Msg.MyCodeChanged(it)) } else dispatch(Msg.MyCodeChanged(null))
             }
         }
 

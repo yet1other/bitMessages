@@ -17,6 +17,7 @@ internal fun VerifyStore.State.toModel(): VerifyComponent.Model {
             when (camera) {
                 CameraAccess.Allowed -> Camera.Allowed
                 CameraAccess.Refused, CameraAccess.Missing -> Camera.Refused
+                CameraAccess.Failed -> Camera.Failed
                 null -> Camera.Asking
             },
         )
@@ -25,7 +26,12 @@ internal fun VerifyStore.State.toModel(): VerifyComponent.Model {
             now.number?.let { SafetyNumberState.Ready(it.groups) } ?: if (now.loaded) SafetyNumberState.NoKeys else SafetyNumberState.Loading,
         )
         is Step.Waiting -> VerifyComponent.Step.Waiting(now.checkCode?.groups)
-        is Step.Result -> VerifyComponent.Step.Result(now.result, now.other?.name)
+        is Step.Result -> VerifyComponent.Step.Result(
+            now.result,
+            other = now.other?.name,
+            withCodes = now.other != null || (about != null && about.id != id),
+            markStays = now.markStays,
+        )
     }
     return VerifyComponent.Model(
         peer = about?.toVerify() ?: id.toVerify(),

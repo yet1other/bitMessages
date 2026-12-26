@@ -36,6 +36,7 @@ import org.jetbrains.compose.resources.stringResource
  * different" (text) and "Codes match" (filled).
  *
  * The component has no dismiss intent, so the scrim and back do not close it: one of the two answers does, or the end of the request.
+ * Show it in a `key` of the component: a question is a dialog of its own.
  */
 @Composable
 internal fun ConfirmCodeDialog(component: ConfirmCodeComponent) {
@@ -69,12 +70,12 @@ internal fun ConfirmCodeDialog(component: ConfirmCodeComponent) {
             }
         },
         dismissButton = {
-            TextButton(onClick = component::onDifferentClicked, shapes = shapes, enabled = !model.answering) {
+            TextButton(onClick = component::onDifferentClicked, shapes = shapes, enabled = model.canAnswer) {
                 Text(stringResource(Res.string.profile_confirm_different))
             }
         },
         confirmButton = {
-            Button(onClick = component::onMatchClicked, shapes = shapes, enabled = !model.answering) {
+            Button(onClick = component::onMatchClicked, shapes = shapes, enabled = model.canAnswer) {
                 Text(stringResource(Res.string.profile_confirm_match))
             }
         },

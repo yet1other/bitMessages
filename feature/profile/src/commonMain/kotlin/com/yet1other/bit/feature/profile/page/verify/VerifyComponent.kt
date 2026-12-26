@@ -32,7 +32,7 @@ interface VerifyComponent {
     /** The segmented button on [Step.Scan] and [Step.MyCode]. */
     fun onMethodSelected(method: Method)
 
-    /** "Compare safety number instead" under the camera. */
+    /** "Compare safety number instead", at [Step.Scan] in every state of the camera, and at [Step.MyCode] of a phone without one. */
     fun onCompareClicked()
 
     /** The camera found a QR code; [text] is what it holds, unchanged. Only [Step.Scan] takes it, and only one. */
@@ -47,7 +47,7 @@ interface VerifyComponent {
         /** Who the step is about. */
         val peer: PersonToVerify,
         val step: Step,
-        /** False on a phone without a camera: no Scan code / My code. */
+        /** False on a phone without a camera: no Scan code / My code, the page opens on [Step.MyCode]. */
         val canScan: Boolean,
         /** The buttons under the step, primary first; Block in the error colour. */
         val actions: List<VerifyAction>,
@@ -59,7 +59,7 @@ interface VerifyComponent {
 
         /**
          * Title "My QR code": your QR ("Friends scan this code to verify you.", "The code changes every 30 seconds.")
-         * and your fingerprint in 8 groups. [code] is null until there is one, and while the app is not in front.
+         * and your fingerprint in 8 groups. [code] is null until there is one, and while nobody can see it.
          */
         data class MyCode(val code: ShownCode?) : Step
 
@@ -73,7 +73,14 @@ interface VerifyComponent {
         data class Waiting(val checkCode: List<String>?) : Step
 
         /** [other]: whose code it was, for [VerifyResult.OtherPerson]. */
-        data class Result(val result: VerifyResult, val other: PeerName? = null) : Step
+        data class Result(
+            val result: VerifyResult,
+            val other: PeerName? = null,
+            /** Somebody else than the person of the page is in it, maybe with the same nickname: every name goes with its code. */
+            val withCodes: Boolean = false,
+            /** [VerifyResult.CodesDifferent]: an earlier mark is still there, the phone could not remove it. */
+            val markStays: Boolean = false,
+        ) : Step
     }
 
     /** Its text is good for a minute, and once. */
@@ -99,6 +106,9 @@ interface VerifyComponent {
 
         /** Refused: the camera area explains and offers the system settings (the UI opens them). */
         Refused,
+
+        /** Allowed, but it does not open: another app has it, or it is broken. Try again says [CameraAccess.Allowed]. */
+        Failed,
     }
 
     enum class CameraAccess {
@@ -107,6 +117,9 @@ interface VerifyComponent {
 
         /** The phone has no camera. */
         Missing,
+
+        /** It did not open. */
+        Failed,
     }
 
     enum class Method { ScanCode, MyCode }

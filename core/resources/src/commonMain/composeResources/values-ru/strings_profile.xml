@@ -61,6 +61,7 @@
     <string name="profile_verify_point">Наведите камеру на QR-код собеседника: %1$s.</string>
     <string name="profile_verify_camera_off_title">Доступ к камере выключен</string>
     <string name="profile_verify_camera_off_body">Чтобы отсканировать QR-код (%1$s), разрешите доступ к камере в настройках телефона.</string>
+    <string name="profile_verify_camera_failed">Камера не открывается.</string>
     <string name="profile_verify_compare_instead">Сравнить номер безопасности</string>
 
     <!-- Проверка: мой код -->
@@ -92,12 +93,14 @@
     <string name="profile_verify_fp_start_a11y">%1$s, отпечаток начинается с %2$s</string>
 
     <!-- Проверка: результаты -->
-    <string name="profile_verify_each_other_title">Вы и %1$s подтвердили друг друга.</string>
+    <string name="profile_verify_each_other_title">Вы и %1$s проверили друг друга.</string>
     <string name="profile_verify_each_other_body">%1$s отмечен(а) как проверенный(ая) на вашем телефоне, а вы — на телефоне собеседника.</string>
     <string name="profile_verify_not_verified">Не проверено</string>
     <string name="profile_verify_they_saw_body">%1$s видит другой код. Возможно, это не телефон собеседника. %1$s не отмечен(а) как проверенный(ая).</string>
     <string name="profile_verify_different_body">Коды разные. Возможно, это не телефон собеседника (%1$s). %1$s не отмечен(а) как проверенный(ая).</string>
-    <string name="profile_verify_you_verified_title">Вы подтвердили: %1$s</string>
+    <!-- Прежнюю отметку убрать не удалось. -->
+    <string name="profile_verify_different_stays_body">Коды разные. Возможно, это не телефон собеседника (%1$s). Телефон не смог убрать прежнюю отметку о проверке (%1$s): уберите её в профиле.</string>
+    <string name="profile_verify_you_verified_title">Вы проверили: %1$s</string>
     <string name="profile_verify_you_verified_body">%1$s тоже должен(на) нажать «Совпадают» на своём телефоне.</string>
     <string name="profile_verify_mismatch_title">Коды не совпадают</string>
     <string name="profile_verify_mismatch_body">Возможно, это не телефон собеседника (%1$s). %1$s не отмечен(а) как проверенный(ая).</string>
