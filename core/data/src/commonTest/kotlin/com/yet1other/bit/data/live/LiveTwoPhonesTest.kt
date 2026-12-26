@@ -7,7 +7,23 @@ import com.yet1other.bit.data.chat.history.entriesOf
 import com.yet1other.bit.domain.chat.ChatHistoryRepository
 import com.yet1other.bit.data.FailingDriver
 import com.yet1other.bit.domain.chat.DeliveryStatus
+import com.yet1other.bit.data.peer.DefaultPeerRepository
+import com.yet1other.bit.data.peer.DefaultPeopleRepository
 import com.yet1other.bit.data.peer.PeerRetention
+import com.yet1other.bit.data.verify.DefaultVerificationRepository
+import com.yet1other.bit.crypto.VerifyNumbers
+import com.yet1other.bit.domain.peer.PeopleRepository
+import com.yet1other.bit.domain.verify.MyCode
+import com.yet1other.bit.domain.verify.ScanStep
+import com.yet1other.bit.domain.verify.VerificationRepository
+import com.yet1other.bit.domain.verify.VerifyRequest
+import com.yet1other.bit.mesh.PeerDirectory
+import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlin.test.assertFalse
+import com.yet1other.bit.domain.peer.PeerId as DomainPeerId
 import com.yet1other.bit.data.peer.toDomain
 import com.yet1other.bit.domain.peer.Avatar
 import com.yet1other.bit.domain.live.LiveAreaRepository
@@ -72,6 +88,7 @@ import com.yet1other.bit.transport.PeerId as TransportPeerId
 /** The Live area from one phone's repository to the other's: the real stack and databases on the simulated air. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveTwoPhonesTest {
+    private val nobody = DomainPeerId(5)
 
     private class Phone(
         val repository: DefaultLiveAreaRepository,
@@ -81,6 +98,8 @@ class LiveTwoPhonesTest {
         val daos: DatabaseDaos,
         val disk: FailingDriver,
         val runtime: MeshRuntime,
+        val verification: VerificationRepository,
+        val people: PeopleRepository,
         /** The Live area after the app was started again; [repository] must be closed. */
         val startedAgain: () -> DefaultLiveAreaRepository,
     ) {
@@ -102,7 +121,7 @@ class LiveTwoPhonesTest {
         daos.identities.create(nickname, avatarSeed = null, nowMs = 0)
         val radio = air.radio(name)
         val messaging = DefaultMessaging(
-            vault, daos.identities, daos.chats, daos.peers, daos.messages, daos.files, daos.blocks, daos.settings,
+            vault, daos.identities, daos.chats, daos.peers, daos.messages, daos.files, daos.blocks, daos.verified, daos.settings,
             linkManagers = LinkManagerFactory { self, scope -> DefaultLinkManager(self, radio, scope, clock, random) },
             routers = object : MeshRouterFactory {
                 override fun create(self: PeerId, links: LinkManager, scope: CoroutineScope): MeshRouter = error("the runtime signs")
@@ -114,7 +133,17 @@ class LiveTwoPhonesTest {
                     scope: CoroutineScope,
                 ): MeshRouter = DefaultMeshRouter(signer.self, links, scope, clock, wall, random, signer, verifier, gate)
             },
-            sessions = SessionLayerFactory { own, mesh, scope -> SessionManager(own, mesh, scope, clock, random = random) },
+            sessions = object : SessionLayerFactory {
+                override fun create(identity: IdentityKeys, mesh: MeshRouter, scope: CoroutineScope) = error("the runtime has a directory")
+                override fun create(
+                    identity: IdentityKeys,
+                    mesh: MeshRouter,
+                    scope: CoroutineScope,
+                    directory: PeerDirectory,
+                    known: (PeerId) -> Boolean,
+                    nonces: (LinkId) -> LinkNonces?,
+                ) = SessionManager(identity, mesh, scope, clock, directory = directory, known = known, random = random, nonces = nonces)
+            },
             clock = clock,
             wall = wall,
             random = random,
@@ -131,8 +160,12 @@ class LiveTwoPhonesTest {
         messaging.start()
         val saved = DefaultSavedMessagesRepository(daos.saved, daos.settings, wall, random, NoFiles)
         val chats = DefaultChatRepository(daos.chats, daos.messages, messaging, FakeSettingsRepository(), saved, repository, vault, dispatchers, wall)
+        val verification = DefaultVerificationRepository(
+            messaging.verification, daos.verified, DefaultPeerRepository(daos.peers, daos.blocks, dispatchers), vault, dispatchers,
+        )
+        val people = DefaultPeopleRepository(daos.peers, messaging, dispatchers)
         val history = DefaultChatHistoryRepository(daos.history, daos.messages, messaging, FakeSettingsRepository(), saved, repository, space(), dispatchers)
-        return Phone(repository, keys.fingerprint, chats, history, daos, disk, messaging, ::live)
+        return Phone(repository, keys.fingerprint, chats, history, daos, disk, messaging, verification, people, ::live)
     }
 
     private suspend fun TestScope.await(what: String, done: suspend () -> Boolean) {
@@ -142,6 +175,59 @@ class LiveTwoPhonesTest {
             runCurrent()
         }
         error("timed out: $what")
+    }
+
+    /** ADR-013 from one phone's screens to the other's: the QR code, and then everywhere a person is shown. */
+    @Test
+    fun aPersonVerifiedInPersonIsShownSoEverywhereUntilItIsTakenBack() = runTest(timeout = 2.minutes) {
+        val air = SimAir(backgroundScope, seed = 9) { testScheduler.currentTime }
+        val a = phone("A", "Alex", air, seed = 21)
+        val b = phone("B", "Nino", air, seed = 22)
+        val (alex, nino) = listOf(a, b).map { PeerId.of(it.fingerprint.copyOf(8)).toDomain() }
+        try {
+            await("both in the area") { a.inArea() == 1 && b.inArea() == 1 }
+            assertEquals(null, a.verification.safetyNumber(nobody).first())
+            b.repository.sendText("hi all", null)
+            await("both know the keys") { a.verification.safetyNumber(nino).first() != null && b.verification.safetyNumber(alex).first() != null }
+            await("the text") { a.texts().isNotEmpty() }
+            advanceTimeBy(5_000)
+            assertEquals(a.verification.safetyNumber(nino).first(), b.verification.safetyNumber(alex).first(), "the same on both phones")
+
+            var code: MyCode? = null
+            val asked = mutableListOf<VerifyRequest>()
+            val steps = mutableListOf<ScanStep>()
+            backgroundScope.launch { b.verification.myCode.collect { code = it } }
+            backgroundScope.launch { b.verification.requests.collect(asked::add) }
+            await("the code") { code != null }
+            assertEquals(VerifyNumbers.fingerprint(b.fingerprint), code!!.fingerprint)
+            val scan = launch { a.verification.scan(code!!.text, expected = nino).toList(steps) }
+            await("asked") { asked.isNotEmpty() }
+            val waiting = assertIs<ScanStep.Waiting>(steps.single())
+            assertEquals("Nino" to false, waiting.peer.nickname to waiting.peer.verified)
+            assertEquals(waiting.checkCode, asked.single().checkCode)
+            assertEquals("Alex", asked.single().peer.nickname)
+            assertEquals(VerifyNumbers.fingerprint(a.fingerprint), asked.single().fingerprint)
+            assertTrue(b.verification.answer(asked.single(), match = true))
+            await("over") { scan.isCompleted }
+            assertTrue(assertIs<ScanStep.Verified>(steps.last()).peer.verified)
+            assertEquals(listOf(alex), b.verification.verified.first().map { it.peer.id })
+
+            suspend fun shown() = listOf(
+                a.verification.verified.first().any { it.peer.id == nino && it.peer.verified },
+                a.texts().single().author!!.verified,
+                a.people.people.first().single { it.peer.id == nino }.peer.verified,
+            )
+            await("shown everywhere") { shown() == listOf(true, true, true) }
+            assertTrue(a.verification.unverify(nino))
+            await("and nowhere") { shown() == listOf(false, false, false) }
+            assertEquals(1, b.verification.verified.first().size, "only on this phone")
+            assertTrue(a.verification.confirmSafetyNumber(nino))
+            await("by the number") { shown() == listOf(true, true, true) }
+            assertFalse(a.verification.confirmSafetyNumber(nobody), "no keys")
+        } finally {
+            a.repository.close()
+            b.repository.close()
+        }
     }
 
     /** ADR-055 §2: a nickname of an older build that was only a code. Without an announce others would drop the texts. */

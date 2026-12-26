@@ -5,6 +5,7 @@ import com.yet1other.bit.database.message.MessageDao
 import com.yet1other.bit.database.driver.DatabaseGate
 import com.yet1other.bit.database.PeersByIds
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 
 import com.yet1other.bit.mesh.wire.PacketType
 
@@ -198,6 +199,7 @@ class SimNode(
             messages = messageRows,
             files = daos.files,
             blockRows = daos.blocks,
+            verifiedRows = daos.verified,
             settings = daos.settings,
             linkManagers = LinkManagerFactory { self, s ->
                 wrapLinks(DefaultLinkManager(claimedPeerId ?: self, radioNow, s, clock, bytes)).also { links = it }
@@ -243,7 +245,8 @@ class SimNode(
             scope: CoroutineScope,
             directory: PeerDirectory,
             known: (PeerId) -> Boolean,
-        ) = SessionManager(identity, mesh, scope, clock, ownCapabilities = capabilities, known = known, directory = directory, random = bytes)
+            nonces: (LinkId) -> LinkNonces?,
+        ) = SessionManager(identity, mesh, scope, clock, ownCapabilities = capabilities, known = known, directory = directory, random = bytes, nonces = nonces)
             .also { sessions = it }
     }
 

@@ -86,6 +86,9 @@ import com.yet1other.bit.messaging.live.LiveFeed
 import com.yet1other.bit.messaging.voice.VoiceClock
 import com.yet1other.bit.messaging.voice.VoiceParts
 import com.yet1other.bit.messaging.peer.PeerWriter
+import com.yet1other.bit.messaging.verify.Verifier
+import com.yet1other.bit.messaging.Verification
+import com.yet1other.bit.database.verify.VerifyDao
 import com.yet1other.bit.protocol.IdentityPacketSigner
 import com.yet1other.bit.protocol.IdentityPacketVerifier
 import com.yet1other.bit.protocol.PinningAnnounceGate
@@ -170,6 +173,8 @@ data class Diagnostics(
     /** The chunks of files (ADR-049): what was dropped, and frames beyond what the neighbor was granted. */
     val files: TransferCounters = TransferCounters(),
     val bulkFramesOverCredit: Long = 0,
+    /** Requests to verify from a neighbor over its share ([com.yet1other.bit.messaging.verify.VerifyReducer.MAX_QUESTIONS]). */
+    val verifyRequestsLimited: Long = 0,
     val timeline: List<Timeline.Entry> = emptyList(),
 )
 
@@ -195,6 +200,7 @@ class DefaultMessaging(
     private val messages: MessageDao,
     private val files: FileDao,
     blockRows: BlockDao,
+    verifiedRows: VerifyDao,
     private val settings: SettingDao,
     private val linkManagers: LinkManagerFactory,
     private val routers: MeshRouterFactory,
@@ -254,12 +260,18 @@ class DefaultMessaging(
     /** Peers with a session, near or over hops: a message to one of them goes out now. */
     private val reachable = MutableStateFlow<Set<PeerId>>(emptySet())
     private val timeline = Timeline(clock)
-    private val known = KnownPeers(chats)
+    private val known = KnownPeers(chats, verifiedRows)
     private val blocks = Blocks(blockRows)
+    private val verifier = Verifier(
+        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::add, clock, wall, random,
+    )
     private val liveFeed = LiveFeed()
 
     /** One stream for the process: collect it before [start]. */
     val live: LiveStream get() = liveFeed
+
+    /** One for the process, over every run. */
+    val verification: Verification get() = verifier
 
     @kotlin.concurrent.Volatile private var stack: Stack? = null
 
@@ -351,6 +363,7 @@ class DefaultMessaging(
             peerWritesFailed = s.peers.failed,
             files = chunks?.counters ?: TransferCounters(),
             bulkFramesOverCredit = s.links.bulkFramesOverCredit,
+            verifyRequestsLimited = verifier.limited,
             timeline = timeline.snapshot(),
         )
     }
@@ -442,6 +455,7 @@ class DefaultMessaging(
             ?: MeshPeerDirectory(mesh, directoryScope, clock, wall, known = known::contains)
         val sealed = sessions.create(
             keys, mesh, CoroutineScope(scope.coroutineContext + ownerDispatcher()), directory, known::contains,
+            nonces = { links.links.value[it]?.nonces },
         )
         gate.attach(sealed)
         val session = SessionPastBlocks(sealed, blocks)
@@ -460,8 +474,10 @@ class DefaultMessaging(
             hasRoom = { hasRoom(0) },
             isBlocked = blocks::contains,
             files = offers,
+            verify = verifier::received,
             toDelivery = delivery::offer,
         )
+        verifier.attach(session, scope)
         // Visible before the Outbox is read: a message sent from now on is offered to the engine directly;
         // one that is also in the snapshot is skipped by the reducer.
         val announces = AnnounceSchedule(keys, mesh, links.links, identities.own(), AnnounceSequence(settings, wall))
@@ -595,6 +611,7 @@ class DefaultMessaging(
             putBackSending()
             offers.detach()
         }
+        verifier.detach()
         chunks = null
         liveFeed.stop()
         mutableMovingFiles.value = emptySet()
@@ -698,6 +715,7 @@ class DefaultMessaging(
                 offers.deletedLocked(ends.files.map(MessageId::of))
             }
             typingLock.withLock { typingSent.remove(peer) }
+            verifier.blocked(peer)
             true
         }
     }
@@ -743,7 +761,7 @@ class DefaultMessaging(
                 replyTo = replyTo?.toBytes(),
             ),
         )
-        known.sentTo(peer)
+        known.add(peer)
         deliveryNow()?.offer(DeliveryEvent.Enqueued(id, peer))
         // The message ends the indicator at the peer, so no stop is sent for it, and the next keystroke starts anew.
         typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
@@ -792,7 +810,7 @@ class DefaultMessaging(
             },
             encodePart = { encodePart(id, it) },
         )
-        known.sentTo(peer)
+        known.add(peer)
         deliveryNow()?.let { delivery ->
             delivery.offer(DeliveryEvent.Enqueued(id, peer))
             parts.forEach { delivery.offer(DeliveryEvent.Enqueued(MessageId.of(it.partId), peer, part = true)) }
@@ -841,7 +859,7 @@ class DefaultMessaging(
                     )
                 }
                 messages.insertOutgoingPhotos(rows) { message, part -> encodePart(MessageId.of(message.messageId), part) }
-                known.sentTo(peer)
+                known.add(peer)
                 val messageIds = rows.map { MessageId.of(it.message.messageId) }
                 val parts = rows.flatMap { row -> row.parts.map { MessageId.of(it.partId) } }
                 deliveryNow()?.offerUntilTaken(DeliveryEvent.SendNow(messageIds + parts, peer, parts.toSet()))
@@ -861,7 +879,7 @@ class DefaultMessaging(
             SendFileResult.Blocked
         }
         if (sent is SendFileResult.Committed) {
-            known.sentTo(peer)
+            known.add(peer)
             typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
         }
         return sent

@@ -168,10 +168,10 @@ class HopChainSimTest {
 
         // Sends on the air since the rejoin (review 3.6 finding 4), with no loss: a text goes at most twice (again in the
         // session that replaces the old one); a text received is acked at most 4 times (2 unconfirmed resends, and once
-        // for that second copy).
+        // for that second copy). A2 and B2 also prove their new link with R once (LINK_BIND).
         advanceTimeBy(10 * 60_000L)
         val settled = transports.toMap()
-        val most = mapOf("A1" to 2 + 4, "A2" to 2, "B1" to 4, "B2" to 2 + 4)
+        val most = mapOf("A1" to 2 + 4, "A2" to 2 + 1, "B1" to 4, "B2" to 2 + 4 + 1)
         for ((name, max) in most) {
             assertTrue((settled[name] ?: 0) in 1..max, "$name sealed ${settled[name]}, at most $max")
             assertTrue(nodes.getValue(name).runtime.diagnostics().inbox.acksResentUnconfirmed <= 2, "$name: 2 resends per ack")

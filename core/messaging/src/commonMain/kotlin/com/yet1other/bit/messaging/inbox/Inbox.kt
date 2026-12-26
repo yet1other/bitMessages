@@ -101,6 +101,8 @@ data class InboxCounters(
     val databaseFailures: Long = 0,
     /** Payloads of blocked peers (ADR-060): not stored, not acked. */
     val payloadsOfBlocked: Long = 0,
+    /** VERIFY payloads dropped because they did not come over the peer's own proven link. */
+    val verifyNotNear: Long = 0,
 )
 
 /**
@@ -148,6 +150,8 @@ class Inbox internal constructor(
     private val isBlocked: (PeerId) -> Boolean = { false },
     /** What peers say about files. */
     private val files: FileOffers,
+    /** VERIFY_REQUEST, CONFIRM and REJECT that came over the peer's own proven link. */
+    private val verify: (PeerId, InnerPayload) -> Unit = { _, _ -> },
     /** To delivery: an ack received, or this phone's own entries a peer's delete made pointless. */
     private val toDelivery: (DeliveryEvent) -> Unit,
 ) {
@@ -657,6 +661,12 @@ class Inbox internal constructor(
                     inner.readUpTo?.let { read(payload.from, it) }
                 }
                 is InnerPayload.FileEvent -> storing { fileEvent(payload, inner) }
+                // From anywhere else it proves nothing, and nobody is told (ADR-013).
+                is InnerPayload.VerifyRequest, is InnerPayload.VerifyConfirm, is InnerPayload.VerifyReject -> if (payload.bound) {
+                    verify(payload.from, inner)
+                } else {
+                    mutableCounters.update { it.copy(verifyNotNear = it.verifyNotNear + 1) }
+                }
             }
         }
     }
