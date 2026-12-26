@@ -80,6 +80,11 @@ class LibrariesTest {
             "turbine",
             "grant-testing", // Grant's fakes for host and iOS tests
             "compose-uiTest", // iOS simulator tests of :sharedUI
+            // In the catalog for the QR scanner (ADR-013), in no module yet. The commit that uses them removes these and exports the definitions.
+            "camerax-camera2",
+            "camerax-lifecycle",
+            "camerax-compose",
+            "zxingCpp",
             "android-gradlePlugin",
             "kotlin-gradlePlugin",
             "compose-gradlePlugin",
