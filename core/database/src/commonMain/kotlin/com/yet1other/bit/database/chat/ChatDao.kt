@@ -90,6 +90,7 @@ internal class DefaultChatDao(
             database.chatQueries.insertPeer(peer.peerId, nowMs, nowMs)
             database.chatQueries.touchPeer(nowMs, peer.peerId)
             database.chatQueries.setPeerKeys(peer.fingerprint, peer.noiseKey, peer.signingKey, peer.peerId)
+            database.verifiedQueries.endVerifiedOfOtherKeys(peer_id = peer.peerId, fingerprint = peer.fingerprint)
             if (!database.isBlocked(peer.peerId)) {
                 database.chatQueries.insertPrivateChat(peer.peerId, nowMs)
                 database.chatQueries.showOpenedChat(now = nowMs, peer_id = peer.peerId)

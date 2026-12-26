@@ -156,7 +156,12 @@ internal class Verifier(
         return reply.await()
     }
 
-    override suspend fun confirm(peer: PeerId, fingerprint: ByteArray): Boolean = withContext(NonCancellable) { store(peer, fingerprint) }
+    override suspend fun confirm(peer: PeerId, fingerprint: ByteArray): Boolean {
+        // The stored keys are the first ones of this id; a session with others is with somebody else.
+        val now = run?.session?.establishedPeer(peer)
+        if (now != null && !now.fingerprint.contentEquals(fingerprint)) return false
+        return withContext(NonCancellable) { store(peer, fingerprint) }
+    }
 
     override suspend fun unverify(peer: PeerId): Boolean = withContext(NonCancellable) { forget(peer) }
 
