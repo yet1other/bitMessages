@@ -159,7 +159,9 @@
 - 2026-12-26: Settings > Network is real with one switch and only where `BackgroundWork.chosenByUser` (Android). A null value in `NetworkComponent.Model` has no row.
 - 2026-12-26: iOS wipe: `MeshSwitch` stops the wiped mesh beside the wipe, 3 s at most. The wipe must never wait for it.
 - 2026-12-26: a library in the version catalog that no module uses yet goes in `NOT_SHIPPED` of LibrariesTest; the commit that uses it removes it there and runs `exportLibraryDefinitions`.
+- 2026-12-26: `MeshServiceHost`: the service comes at `Starting`, or at the leave of a cold start that has not got so far (`MeshServiceFollower.leaves`, in onStop, while the activity still counts as started: Android allows it if the activity was really on top). `MeshStopWakeLock` holds the processor for the 30 s with work in the background off.
 
 ## Open items
+- 2026-12-26: Open: an app that is left before its first frame gets no service (Android refuses), and the mesh still starts and is frozen with its radio on. With work in the background off, core:data could help: in the 30 s after a leave the wish is Keep, not Run.
 - 2026-12-22: Open (groups, review W0b no. 5): the chat leaves the composition under the member list, so GroupContent's LaunchedEffect(newest?.key) runs again on return and scrolls to the bottom when the newest message is yours. Fix before groups are reachable.
 - 2026-12-04: Open: architecture tests (Konsist) for the component-tree rules in .claude/agents/app-engineer.md. Needs a lead decision to add the dependency.
