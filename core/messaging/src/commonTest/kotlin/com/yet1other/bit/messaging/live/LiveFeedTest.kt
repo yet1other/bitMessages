@@ -9,6 +9,7 @@ import com.yet1other.bit.database.di.DatabaseDaos
 import com.yet1other.bit.database.driver.DriverResult
 import com.yet1other.bit.database.message.MessageStatus
 import com.yet1other.bit.database.message.NewOutgoing
+import com.yet1other.bit.database.chat.ProvenPeer
 import com.yet1other.bit.mesh.DefaultMeshRouter
 import com.yet1other.bit.mesh.MeshCounters
 import com.yet1other.bit.mesh.wire.BroadcastSeenSet
@@ -291,7 +292,7 @@ class LiveFeedTest {
      * first-seen sender is evicted first, so only `isKnownPeer` protects it. Returns the router's counters after a
      * replay of the first packet of [late].
      */
-    private suspend fun TestScope.replayAfterFlood(known: Boolean): MeshCounters {
+    private suspend fun TestScope.replayAfterFlood(known: Boolean, verified: Boolean = false): MeshCounters {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val database = AppDatabase((inMemoryDatabaseDriverFactory().create(null) as DriverResult.Ok).driver)
         val daos = DatabaseDaos.create(database, AppDispatchers(default = dispatcher, io = dispatcher, unconfined = dispatcher))
@@ -299,7 +300,11 @@ class LiveFeedTest {
         val id = late.keys.peerId
         val chat = daos.chats.ensurePrivateChat(id, 0)
         if (known) daos.messages.insertOutgoing(NewOutgoing(ByteArray(16), chat, id, "hi", 0, 1, MessageStatus.QUEUED))
-        val peers = KnownPeers(daos.chats).also { it.load() }
+        if (verified) {
+            daos.chats.recordPeer(ProvenPeer(id, late.keys.fingerprint, late.keys.noiseStatic.publicKey, late.keys.signing.publicKey), 0)
+            check(daos.verified.verify(id, late.keys.fingerprint, 0))
+        }
+        val peers = KnownPeers(daos.chats, daos.verified).also { it.load() }
         val phone = Phone(this, peers, BroadcastSeenSet(capacity = 8, perSender = 4)).started()
         val link = phone.links.ready(1, PeerId(99))
         for (seed in 100..120) phone.links.deliver(link, remote(seed).announce("x"))
@@ -316,6 +321,11 @@ class LiveFeedTest {
             broadcastDedupDrops = after.broadcastDedupDrops - before.broadcastDedupDrops,
             evictedReplayDrops = after.evictedReplayDrops - before.evictedReplayDrops,
         )
+    }
+
+    @Test
+    fun aVerifiedPeerIsKnownWithoutAMessage() = runTest {
+        assertEquals(0, replayAfterFlood(known = false, verified = true).evictedReplayDrops)
     }
 
     @Test

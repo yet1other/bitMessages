@@ -10,6 +10,7 @@ import com.yet1other.bit.database.identity.IdentityDao
 import com.yet1other.bit.database.message.MessageDao
 import com.yet1other.bit.database.peer.PeerDao
 import com.yet1other.bit.database.setting.SettingDao
+import com.yet1other.bit.database.verify.VerifyDao
 import com.yet1other.bit.media.file.FileStore
 import com.yet1other.bit.media.space.FreeSpace
 import com.yet1other.bit.mesh.MeshRouterFactory
@@ -19,6 +20,7 @@ import com.yet1other.bit.messaging.MeshRuntime
 import com.yet1other.bit.messaging.Messaging
 import com.yet1other.bit.messaging.OutboxControl
 import com.yet1other.bit.messaging.PeerBlocks
+import com.yet1other.bit.messaging.Verification
 import com.yet1other.bit.messaging.runtime.DefaultMessaging
 import com.yet1other.bit.protocol.SessionLayerFactory
 import com.yet1other.bit.transport.LinkManagerFactory
@@ -43,6 +45,7 @@ object MessagingBindings {
         messages: MessageDao,
         files: FileDao,
         blocks: BlockDao,
+        verified: VerifyDao,
         settings: SettingDao,
         linkManagers: LinkManagerFactory,
         routers: MeshRouterFactory,
@@ -53,7 +56,7 @@ object MessagingBindings {
         space: FreeSpace,
         fileStore: FileStore,
     ): DefaultMessaging = DefaultMessaging(
-        vault, identities, chats, peers, messages, files, blocks, settings, linkManagers, routers, sessions, clock, wall, random, hasRoom = space::isEnough,
+        vault, identities, chats, peers, messages, files, blocks, verified, settings, linkManagers, routers, sessions, clock, wall, random, hasRoom = space::isEnough,
         fileStore = fileStore,
     )
 
@@ -65,6 +68,9 @@ object MessagingBindings {
 
     @Provides
     fun providePeerBlocks(messaging: DefaultMessaging): PeerBlocks = messaging
+
+    @Provides
+    fun provideVerification(messaging: DefaultMessaging): Verification = messaging.verification
 
     @Provides
     fun provideMeshRuntime(messaging: DefaultMessaging): MeshRuntime = messaging

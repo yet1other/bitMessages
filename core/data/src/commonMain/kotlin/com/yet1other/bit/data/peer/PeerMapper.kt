@@ -18,17 +18,17 @@ internal fun PeerId.toTransport(): TransportPeerId = TransportPeerId(value)
 
 /** The peer [id] over its row; null when this phone stored nothing of them. [blocked]: for that case, somebody without a row can be blocked too. */
 internal fun PeersByIds?.toDomain(id: PeerId, blocked: Boolean = false): Peer =
-    peerOf(id, this?.nickname, this?.avatar_seed, lastSeen = this?.last_seen, known = this?.user_wrote == true, blocked = this?.blocked ?: blocked)
+    peerOf(id, this?.nickname, this?.avatar_seed, lastSeen = this?.last_seen, known = this?.user_wrote == true, blocked = this?.blocked ?: blocked, verified = this?.verified == true)
 
 /** [received] and [seed] as the announce had them. */
-internal fun peerOf(id: PeerId, received: String?, seed: Long?, lastSeen: Long?, known: Boolean, blocked: Boolean): Peer {
+internal fun peerOf(id: PeerId, received: String?, seed: Long?, lastSeen: Long?, known: Boolean, blocked: Boolean, verified: Boolean): Peer {
     val nickname = received?.let(Nickname::shown)
     return Peer(
         id = id,
         nickname = nickname,
         avatar = avatarOf(id, seed, nickname),
-        // Their storage comes with the rest of M5.
-        verified = false,
+        verified = verified,
+        // Not stored yet.
         favorite = false,
         blocked = blocked,
         lastSeen = lastSeen?.let(Instant::fromEpochMilliseconds),

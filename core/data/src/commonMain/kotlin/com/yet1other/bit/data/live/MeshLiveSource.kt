@@ -18,7 +18,7 @@ internal class MeshLiveSource(private val stream: LiveStream) : LiveSource {
 }
 
 private fun LiveStreamEvent.toLiveEvent(): LiveEvent = when (this) {
-    is LiveStreamEvent.AreaChanged -> LiveEvent.AreaChanged(inArea)
+    is LiveStreamEvent.AreaChanged -> LiveEvent.AreaChanged(inArea, stopped)
     is LiveStreamEvent.Joined -> LiveEvent.Joined(sender.toLiveSender())
     is LiveStreamEvent.Message -> LiveEvent.Message(sender.toLiveSender(), messageId, text, replyTo, sentAtMs)
 }

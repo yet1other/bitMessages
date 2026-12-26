@@ -63,6 +63,31 @@ class InnerPayloadTest {
     }
 
     @Test
+    fun theVerifyPayloadsMatchTheGoldenBytesAndTakeNothingElse() {
+        val value = InnerPayload.OneTimeValue(id.toBytes())
+        val v = "8110" + "0102030405060708090a0b0c0d0e0f10"
+        val golden = mapOf(
+            InnerPayload.VerifyRequest(value) to "10$v",
+            InnerPayload.VerifyConfirm(value) to "11$v",
+            InnerPayload.VerifyReject(value, different = true) to "12${v}820101",
+            InnerPayload.VerifyReject(value, different = false) to "12${v}820102",
+        )
+        for ((payload, hex) in golden) {
+            val bytes = InnerPayload.encode(payload)
+            assertEquals(hex, bytes.toHex())
+            assertEquals(payload, (InnerPayload.decode(bytes) as Decoded.Ok).value)
+            for (size in 1 until bytes.size) assertIs<Decoded.Malformed>(InnerPayload.decode(bytes.copyOf(size)), "$hex cut to $size")
+            assertIs<Decoded.Malformed>(InnerPayload.decode(bytes + 0))
+            assertFalse("0102" in payload.toString() || "[1, 2" in payload.toString(), "the value is in no log")
+        }
+        val rejected = InnerPayload.encode(InnerPayload.VerifyReject(value, different = true))
+        rejected[rejected.lastIndex] = 9
+        assertEquals(InnerPayload.VerifyReject(value, different = false), (InnerPayload.decode(rejected) as Decoded.Ok).value, "a reason of a later build")
+        assertIs<Decoded.Malformed>(InnerPayload.decode(byteArrayOf(0x10, 0x81.toByte(), 15) + ByteArray(15)))
+        assertIs<Decoded.Malformed>(InnerPayload.decode(byteArrayOf(0x10, 0x81.toByte(), 17) + ByteArray(17)))
+    }
+
+    @Test
     fun reactionsMatchTheGoldenBytes() {
         val event = MessageId(0x1111111111111111, 0x2222222222222222)
         val reactions = InnerPayload.Reactions(event, target = id, version = 0x0102, emoji = listOf("👍", "🔥"))

@@ -70,7 +70,10 @@ data class LinkLimits(
     val silentAfterMs: Long = 45_000,
     /** The silence window while a written frame waits for its hop ack, from the end of that write (§8.1). */
     val ackSilentAfterMs: Long = 10_000,
+    /** A closing link hangs up at the latest this long after the close was asked for, whatever is still queued or being written. */
     val drainMs: Long = 2_000,
+    /** The end of [drainMs] that is kept for the LINK_CLOSE. */
+    val goodbyeMs: Long = 500,
 )
 
 /**
@@ -219,8 +222,8 @@ class DefaultLinkManager(
             is RadioEvent.Discovered -> offer(LinkEvent.Discovered(event.ref, clock.nowMs()))
             is RadioEvent.Advertised -> offer(LinkEvent.Advertised(event.ref, event.atMs))
             is RadioEvent.CentralConnected -> offer(LinkEvent.CentralConnected(event.ref))
-            is RadioEvent.CentralReady -> offer(LinkEvent.CentralReady(event.ref, event.maxSegment, event.atMs))
-            is RadioEvent.PeripheralReady -> offer(LinkEvent.PeripheralReady(event.ref, event.maxSegment, event.atMs))
+            is RadioEvent.CentralReady -> offer(LinkEvent.CentralReady(event.ref, event.maxSegment, newNonce(), event.atMs))
+            is RadioEvent.PeripheralReady -> offer(LinkEvent.PeripheralReady(event.ref, event.maxSegment, newNonce(), event.atMs))
             is RadioEvent.GattFailed -> {
                 readers.remove(event.ref)?.close()
                 offer(LinkEvent.GattFailed(event.ref, serviceMissing = event.reason == RadioEvent.GattFailed.SERVICE_MISSING))
@@ -248,7 +251,7 @@ class DefaultLinkManager(
                 writers.value[effect.link]?.drop()
                 val writer = LinkWriter(effect.link, effect.ref, effect.maxSegment.coerceAtLeast(Segments.MIN_SEGMENT))
                 writers.update { it + (effect.link to writer) }
-                writer.enqueue(Channel.Control, ControlFrame.encode(hello()))
+                writer.enqueue(Channel.Control, ControlFrame.encode(hello(effect.ownNonce)))
             }
             is LinkEffect.CloseLink -> {
                 // The local link id (a counter, as `L<id>` in the timeline), never a device identifier.
@@ -288,17 +291,22 @@ class DefaultLinkManager(
         return ((b[0].toInt() and 0xFF) shl 8 or (b[1].toInt() and 0xFF)) / 65_536.0
     }
 
-    private fun hello() = ControlFrame.Hello(
+    /** For a LINK_HELLO of ours, should the event it goes with open a link. */
+    private fun newNonce(): List<Byte> = random.next(ControlFrame.NONCE_SIZE).toList()
+
+    private fun hello(nonce: List<Byte>) = ControlFrame.Hello(
         protoMin = LinkTimeouts.PROTOCOL_VERSION,
         protoMax = LinkTimeouts.PROTOCOL_VERSION,
         peerIdHint = state.value.self,
-        linkNonce = random.next(ControlFrame.NONCE_SIZE),
+        linkNonce = nonce.toByteArray(),
         l2capPsm = 0,
         maxFrame = Segments.MAX_FRAME,
     )
 
     /** A queued frame; [onWritten] runs when its last segment went to the radio. [ackId]: the packet a hop ack names. */
     private class Outgoing(val bytes: ByteArray, val onWritten: (() -> Unit)? = null, val ackId: Long? = null)
+
+    private enum class FrameResult { Written, OutOfTime, Failed }
 
     /** A packet that waits for its hop ack; [writtenAt] is null while its write runs. */
     private class AwaitedAck(val packetId: Long, var writtenAt: Long? = null)
@@ -348,10 +356,20 @@ class DefaultLinkManager(
         private var oursLast = false
         private var closing = false
         private var closeReason: CloseReason? = null
+
+        /** While closing: no segment of a queued frame is written from here on. */
+        private var lastSegmentMs = Long.MAX_VALUE
+
+        /** Hung up or dropped: a write that still ends changes nothing, and none follows it. */
+        private var ended = false
+        private var deadline: Job? = null
         private var seq = 0
 
         /** When we last wrote a frame, on [bootClock]. */
         private var lastWriteAt = bootClock.nowMs()
+
+        /** A queued frame is being written. */
+        private var writing = false
 
         /**
          * In write order. Like [ackWatch], used only on the link manager's serial scope. At most [MAX_AWAITED]: a
@@ -449,14 +467,24 @@ class DefaultLinkManager(
         }
 
         fun close(reason: CloseReason?) {
+            if (closing) return
             closing = true
             closeReason = reason
+            lastSegmentMs = clock.nowMs() + limits.drainMs - if (reason != null) limits.goodbyeMs else 0
             control.close()
             mesh.close()
+            // Its own coroutine: a write may never end.
+            deadline = scope.launch {
+                delay(limits.drainMs)
+                hangUp()
+                job.cancel()
+            }
         }
 
         fun drop() {
             closing = true
+            ended = true
+            deadline?.cancel()
             job.cancel()
             ackWatch?.cancel()
         }
@@ -469,10 +497,17 @@ class DefaultLinkManager(
                     if (awaited.size == MAX_AWAITED) awaited.removeAt(1)
                     awaited.addLast(it)
                 }
-                if (!writeFrame(next.first, next.second.bytes)) {
-                    offer(LinkEvent.Disconnected(ref))
-                    return
+                writing = true
+                val result = writeFrame(next.first, next.second.bytes, untilMs = { lastSegmentMs })
+                when (result) {
+                    FrameResult.Written -> writing = false
+                    FrameResult.OutOfTime -> break
+                    FrameResult.Failed -> {
+                        if (!ended) offer(LinkEvent.Disconnected(ref))
+                        return
+                    }
                 }
+                if (ended) return // the write ended after the hang-up: nobody knows whether it arrived
                 lastWriteAt = bootClock.nowMs()
                 if (awaiting != null) {
                     awaiting.writtenAt = clock.nowMs()
@@ -480,17 +515,33 @@ class DefaultLinkManager(
                 }
                 next.second.onWritten?.invoke()
             }
-            // Closing: queues drained (bounded by drainMs in nextFrame), say goodbye, hang up.
+            // Closing: the queues are empty or out of time. Say goodbye and hang up; [deadline] ends it if this takes too long.
             closeReason?.let { writeFrame(Channel.Control, ControlFrame.encode(ControlFrame.Close(it))) }
+            hangUp()
+        }
+
+        /**
+         * Ends the link, once. What is left in the queues was never written: its `onWritten` never runs, and whoever sent
+         * it learns from the end of the link (it left `links` when the close began) that it did not go.
+         */
+        private fun hangUp() {
+            if (ended) return
+            ended = true
+            deadline?.cancel()
+            val single = listOf(control, mesh, flooded, relayed, relayedParts).sumOf { generateSequence { it.tryReceive().getOrNull() }.count() }
+            val whole = fragments.size + generateSequence { large.tryReceive().getOrNull() }.sumOf { it.size }
+            val unsent = single + whole + bulk.value.size + if (writing) 1 else 0
+            if (unsent > 0) Log.i(TAG, "closed L${id.value} with $unsent frames not sent")
             radio.disconnect(ref)
             offer(LinkEvent.Drained(id))
         }
 
-        /** The next frame to write; a keepalive after [LinkLimits.keepAliveAfterMs] idle; null once closed and empty. */
+        /** The next frame to write; a keepalive after [LinkLimits.keepAliveAfterMs] idle; null once closing and empty or out of time. */
         private suspend fun nextFrame(): Pair<Channel, Outgoing>? {
             // Fixed here: being woken for Bulk without writing anything must not put the keepalive off.
             val idleAt = clock.nowMs() + limits.keepAliveAfterMs
             while (true) {
+                if (clock.nowMs() >= lastSegmentMs) return null
                 queuedFrame()?.let { return it }
                 if (closing) return null
                 var woken = false
@@ -509,7 +560,8 @@ class DefaultLinkManager(
                     }
                 }
                 if (next != null) return next
-                if (!woken) return if (closing) drainRest() else Channel.Control to Outgoing(ControlFrame.encode(idleFrame()))
+                // Woken by a close: once more for what is queued.
+                if (!woken && !closing) return Channel.Control to Outgoing(ControlFrame.encode(idleFrame()))
             }
         }
 
@@ -574,25 +626,21 @@ class DefaultLinkManager(
             return fragments.removeFirst()
         }
 
-        private suspend fun drainRest(): Pair<Channel, Outgoing>? = withTimeoutOrNull(limits.drainMs) {
-            control.receiveCatching().getOrNull()?.let { Channel.Control to it }
-                ?: mesh.receiveCatching().getOrNull()?.let { Channel.Mesh to it }
-        }
-
-        private suspend fun writeFrame(channel: Channel, frame: ByteArray): Boolean {
-            val segments = Segments.split(channel, frame, maxSegment, seq)
-            seq = (seq + segments.size) and 0x3F
-            for (segment in segments) {
-                if (radio.write(ref, segment) != WriteResult.Sent) return false
+        /** [untilMs] is read before each segment: a close can begin in the middle of a frame. The neighbor drops a frame cut short. */
+        private suspend fun writeFrame(channel: Channel, frame: ByteArray, untilMs: () -> Long = { Long.MAX_VALUE }): FrameResult {
+            for (segment in Segments.split(channel, frame, maxSegment, seq)) {
+                if (ended || clock.nowMs() >= untilMs()) return FrameResult.OutOfTime
+                seq = (seq + 1) and 0x3F
+                if (radio.write(ref, segment) != WriteResult.Sent) return FrameResult.Failed
             }
-            return true
+            return FrameResult.Written
         }
     }
 
     /**
      * One radio ref's inbound side. Mesh and Bulk frames and credits wait (briefly) for the link to be Ready. It relies
-     * on the ordering written in architecture §8.1, "Reader ordering": the radio emits `PeripheralReady` (or `CentralReady`) before
-     * that connection's segments, and the link owner and the readers run on one serial dispatcher. A change to
+     * on the ordering written in architecture §8.1, "Reader ordering": the radio emits `PeripheralReady` (or
+     * `CentralReady`) before that connection's segments, and the link owner and the readers run on one serial dispatcher. A change to
      * either must revisit the wait below.
      */
     private inner class LinkReader(val ref: RadioDeviceRef) {
@@ -655,7 +703,7 @@ class DefaultLinkManager(
                             is ControlFrame.Ack -> {
                                 helloUsed()
                                 val link = readyLink()
-                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
                                 if (link != null) {
                                     writers.value[link]?.acked(control.packetIds)
                                     hopAckFlow.emit(HopAck(link, control.packetIds, control.epoch))
@@ -665,7 +713,7 @@ class DefaultLinkManager(
                             is ControlFrame.AnnounceRequest -> {
                                 helloUsed()
                                 val link = readyLink()
-                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+                                if (link == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
                                 if (link != null && !announceRequestFlow.tryEmit(AnnounceRequest(link, control.peerId))) {
                                     Log.w(TAG, "announce request dropped: collector behind")
                                 }
@@ -676,7 +724,7 @@ class DefaultLinkManager(
                             is ControlFrame.Hello -> hello(control)
                             else -> {
                                 helloUsed()
-                                owner.offer(LinkEvent.Control(ref, control))
+                                owner.offer(LinkEvent.Control(ref, control, newNonce()))
                             }
                         }
                         is Decoded.Malformed -> Log.w(TAG, "malformed control frame: ${decoded.reason}")
@@ -712,7 +760,7 @@ class DefaultLinkManager(
             val ready = readyLink()
             // ADR-031, B1: a reopened link waits for this frame as proof. Report it before waiting, or
             // the wait would hold the very frame that makes the link Ready.
-            if (ready == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref))
+            if (ready == null || helloSeen) owner.offer(LinkEvent.PeerFrame(ref, newNonce()))
             // Wait for Ready only behind a LINK_HELLO this reader has passed on (the reducer has not taken
             // it yet). Without one, the frame belongs to a link the peer still counts as Ready and we do
             // not: drop it. Waiting would hold the peer's LINK_HELLO queued behind it until our hello
@@ -751,7 +799,7 @@ class DefaultLinkManager(
             }
             helloSeen = true
             replacedLink = current?.takeIf { it.phase == LinkPhase.Ready && it.peerNonce != hello.linkNonce.toList() }?.id
-            owner.offer(LinkEvent.Control(ref, hello))
+            owner.offer(LinkEvent.Control(ref, hello, newNonce()))
         }
 
         private fun isReady(link: Link) = link.phase == LinkPhase.Ready && link.id != replacedLink

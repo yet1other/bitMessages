@@ -23,8 +23,8 @@ internal class LiveQueue(
     private sealed interface Item
     private class Text(val message: LiveStreamEvent.Message) : Item
 
-    /** [sender] null: the peer left. */
-    private class Change(val peer: PeerId, val sender: LiveSender?) : Item
+    /** [sender] null: the peer left, or this phone's mesh [stopped]. */
+    private class Change(val peer: PeerId, val sender: LiveSender?, val stopped: Boolean = false) : Item
 
     private var items = ArrayDeque<Item>()
     private val textsOf = HashMap<PeerId, Int>()
@@ -41,7 +41,7 @@ internal class LiveQueue(
 
     fun came(sender: LiveSender) = change(Change(sender.peer, sender))
 
-    fun left(peer: PeerId) = change(Change(peer, null))
+    fun left(peer: PeerId, stopped: Boolean = false) = change(Change(peer, null, stopped))
 
     fun text(message: LiveStreamEvent.Message) {
         val waiting = textsOf[message.sender.peer] ?: 0
@@ -69,7 +69,7 @@ internal class LiveQueue(
                     val changed = if (item.sender != null) shown.add(item.peer) else shown.remove(item.peer)
                     if (changed) {
                         return listOfNotNull(
-                            LiveStreamEvent.AreaChanged(shown.size),
+                            LiveStreamEvent.AreaChanged(shown.size, item.peer.takeIf { item.stopped }),
                             item.sender?.let(LiveStreamEvent::Joined),
                         )
                     }

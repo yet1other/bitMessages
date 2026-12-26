@@ -63,9 +63,19 @@ internal class LiveFeed : LiveStream {
         private set
 
     @Volatile private var run: Run? = null
+    private var pump: Job? = null
 
-    /** Subscribed to [mesh] and [ready] when it returns, so nothing that comes after is missed. */
-    fun start(scope: CoroutineScope, dispatcher: CoroutineDispatcher, mesh: MeshRouter, ready: StateFlow<Map<LinkId, LinkInfo>>) {
+    /**
+     * Subscribed to [mesh] and [ready] when it returns, so nothing that comes after is missed. [scope] is the run's;
+     * the pump runs in [process], so what still waits at a [stop] reaches the collectors after it.
+     */
+    fun start(
+        scope: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
+        mesh: MeshRouter,
+        ready: StateFlow<Map<LinkId, LinkInfo>>,
+        process: CoroutineScope = scope,
+    ) {
         run = Run(mesh, dispatcher)
         scope.launch(dispatcher, CoroutineStart.UNDISPATCHED) {
             mesh.broadcasts.collect { change { received(it, ready, scope) } }
@@ -73,13 +83,26 @@ internal class LiveFeed : LiveStream {
         scope.launch(dispatcher, CoroutineStart.UNDISPATCHED) {
             ready.collect { change { links(ready, scope) } }
         }
-        scope.launch(dispatcher) {
+        if (pump?.isActive != true) pump = process.launch(dispatcher) {
             for (signal in wake) {
                 while (true) {
                     val events = turn.withLock { queue.next() } ?: break
                     events.forEach { mutableEvents.emit(it) }
                 }
             }
+        }
+    }
+
+    /**
+     * The run is over, its scope cancelled and joined: everyone leaves the area now, with no grace. Never waits for the
+     * collectors.
+     */
+    suspend fun stop() {
+        run = null
+        change {
+            leaving.clear() // their timers ended with the scope
+            inArea.forEach { queue.left(it, stopped = true) }
+            inArea.clear()
         }
     }
 

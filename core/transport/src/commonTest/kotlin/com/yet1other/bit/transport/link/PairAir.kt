@@ -194,7 +194,7 @@ internal class PairAir(private val scope: CoroutineScope, private val now: () ->
 
     /** A phone: [radio] under a link manager, with what it received. */
     inner class Phone(val radio: Radio, self: PeerId, limits: LinkLimits = LinkLimits()) {
-        val links = DefaultLinkManager(self, radio, scope, MonotonicClock(now), RandomBytes { ByteArray(it) { 0x40 } }.counting(), limits, bootClock = MonotonicClock(now))
+        val links = DefaultLinkManager(self, radio, scope, MonotonicClock(now), counting(tag = self.value.toByte()), limits, bootClock = MonotonicClock(now))
         val inbound = ArrayList<Pair<Long, InboundFrame>>()
 
         init {
@@ -222,10 +222,10 @@ internal class PairAir(private val scope: CoroutineScope, private val now: () ->
         /** Frame number [n] in its first two bytes, [size] bytes in all. */
         fun frame(n: Int, size: Int = 60) = ByteArray(size) { (n shr 8).toByte() }.also { it[0] = n.toByte(); it[1] = (n shr 8).toByte() }
 
-        /** Distinct nonces for each new link (a constant source would make every HELLO look the same). */
-        private fun RandomBytes.counting(): RandomBytes {
+        /** Distinct nonces for each new link and phone (a constant source would make every HELLO look the same). */
+        private fun counting(tag: Byte): RandomBytes {
             var n = 0
-            return RandomBytes { size -> ByteArray(size) { (n + it).toByte() }.also { n++ } }
+            return RandomBytes { size -> ByteArray(size) { i -> if (i < 4) (n shr (8 * i)).toByte() else tag }.also { n++ } }
         }
     }
 }

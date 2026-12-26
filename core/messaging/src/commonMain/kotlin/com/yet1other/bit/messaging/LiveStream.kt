@@ -33,10 +33,11 @@ interface LiveStream {
 sealed interface LiveStreamEvent {
     /**
      * Peers in the area now. A peer enters with its first verified announce or text while it has a Ready link, and
-     * leaves 10 s after its last Ready link closed. A link back within that keeps it counted, with no event and before
+     * leaves 10 s after its last Ready link closed, or at once when the runtime stops. A link back within that keeps it counted, with no event and before
      * any new announce. So 0 follows the loss of the last link by 10 s, and [LiveStream.broadcast] can already fail.
+     * [stopped]: the peer that is not counted any more because this phone's own mesh stopped, not because it went away.
      */
-    data class AreaChanged(val inArea: Int) : LiveStreamEvent
+    data class AreaChanged(val inArea: Int, val stopped: PeerId? = null) : LiveStreamEvent
 
     /** The first announce of [sender] since it was out of the area, after the [AreaChanged] that counts it. */
     class Joined(val sender: LiveSender) : LiveStreamEvent

@@ -1,0 +1,2 @@
+-- Schema 18 -> 19: when the user verified a peer (ADR-013). Nobody is after the update.
+ALTER TABLE peer ADD COLUMN verified_at INTEGER;

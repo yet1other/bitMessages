@@ -136,7 +136,7 @@ class EditSimTest {
 
     @Test
     fun aNewerEditTakesTheOneBeforeOutOfDelivery() = runTest(timeout = 10.minutes) {
-        val p = two(815)
+        val p = two(818)
         val id = p.a.send(p.atA, "old")
         awaitUntil("delivered") { p.a.sentStatus()["old"] == "DELIVERED" }
         p.air.setInRange("A", "B", false)

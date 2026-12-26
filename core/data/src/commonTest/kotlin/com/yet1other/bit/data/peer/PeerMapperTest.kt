@@ -45,7 +45,7 @@ class PeerMapperTest {
     /** The row keeps what was received; every rule of the name is [Nickname.shown]'s. */
     @Test
     fun aStoredNicknameIsSafeToShow() {
-        fun shown(stored: String?) = PeersByIds(id.toTransport().toBytes(), stored, 0x200012, 7, false, false).toDomain(id)
+        fun shown(stored: String?) = PeersByIds(id.toTransport().toBytes(), stored, 0x200012, 7, false, false, false).toDomain(id)
 
         assertEquals("Alex", shown(" Al\u202Eex\u0007 ").nickname)
         assertEquals("Alex", shown("Alex #3F\u00072A").nickname, "the control character goes first")

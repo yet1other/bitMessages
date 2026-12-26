@@ -107,6 +107,16 @@ class NoiseXxHandshake private constructor(
         }
     }
 
+    /**
+     * Ends the handshake and zeroes its secrets: our ephemeral private key and the keys mixed so far, also those of every
+     * [copy] (they share the arrays). The identity key stays: it is the caller's.
+     */
+    fun destroy() {
+        failed = true
+        ephemeral?.privateKey?.fill(0)
+        symmetric.destroy()
+    }
+
     private fun writeEphemeral(e: KeyPair, out: MutableList<ByteArray>) {
         ephemeral = e
         out += e.publicKey
@@ -185,13 +195,17 @@ internal class CipherState {
         return plaintext
     }
 
+    fun destroy() {
+        key?.fill(0)
+    }
+
     fun copy(): CipherState = CipherState().also {
         it.key = key
         it.nonce = nonce
     }
 }
 
-/** The arrays are replaced, never changed in place, so a [copy] can share them. */
+/** The arrays are replaced, never changed in place, so a [copy] can share them; only [destroy] writes to them. */
 internal class SymmetricState private constructor(
     private val cipher: CipherState,
     private var chainingKey: ByteArray,
@@ -200,6 +214,11 @@ internal class SymmetricState private constructor(
     constructor(protocolName: String) : this(CipherState(), initialHash(protocolName), initialHash(protocolName))
 
     fun copy(): SymmetricState = SymmetricState(cipher.copy(), chainingKey, hash)
+
+    fun destroy() {
+        chainingKey.fill(0)
+        cipher.destroy()
+    }
 
     fun handshakeHash(): ByteArray = hash.copyOf()
 

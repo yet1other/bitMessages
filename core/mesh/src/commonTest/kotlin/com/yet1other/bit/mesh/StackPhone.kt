@@ -25,7 +25,9 @@ import com.yet1other.bit.protocol.SessionManager
 import com.yet1other.bit.testing.MemorySecretStore
 import com.yet1other.bit.testing.SimAir
 import com.yet1other.bit.testing.inMemoryDatabaseDriverFactory
+import com.yet1other.bit.transport.LinkId
 import com.yet1other.bit.transport.LinkManager
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.LinkManagerFactory
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.transport.link.DefaultLinkManager
@@ -98,7 +100,7 @@ internal class StackPhone(
         job = run
         val scope = CoroutineScope(test.backgroundScope.coroutineContext + dispatcher + run)
         runtime = DefaultMessaging(
-            vault, daos.identities, daos.chats, daos.peers, daos.messages, daos.files, daos.blocks, daos.settings,
+            vault, daos.identities, daos.chats, daos.peers, daos.messages, daos.files, daos.blocks, daos.verified, daos.settings,
             linkManagers = LinkManagerFactory { self, s -> DefaultLinkManager(self, wrapRadio(air.radio(name)), s, clock, bytes, budget = LinkBudget(central = central)) },
             routers = object : MeshRouterFactory {
                 override fun create(self: PeerId, links: LinkManager, scope: CoroutineScope) = fail("the runtime signs")
@@ -109,7 +111,8 @@ internal class StackPhone(
                 override fun create(identity: IdentityKeys, mesh: MeshRouter, scope: CoroutineScope) = fail("the runtime has a directory")
                 override fun create(
                     identity: IdentityKeys, mesh: MeshRouter, scope: CoroutineScope, directory: PeerDirectory, known: (PeerId) -> Boolean,
-                ): SessionLayer = SessionManager(identity, mesh, scope, clock, known = known, directory = directory, random = bytes)
+                    nonces: (LinkId) -> LinkNonces?,
+                ): SessionLayer = SessionManager(identity, mesh, scope, clock, known = known, directory = directory, random = bytes, nonces = nonces)
             },
             clock, wall, bytes, scope,
             ownerDispatcher = { dispatcher },

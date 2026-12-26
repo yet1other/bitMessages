@@ -7,6 +7,8 @@ import com.yet1other.bit.mesh.PeerDirectory
 import com.yet1other.bit.protocol.SessionLayer
 import com.yet1other.bit.protocol.SessionLayerFactory
 import com.yet1other.bit.protocol.SessionManager
+import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.vault.IdentityKeys
 import dev.zacsweers.metro.AppScope
@@ -37,5 +39,6 @@ internal class DefaultSessionLayerFactory(
         scope: CoroutineScope,
         directory: PeerDirectory,
         known: (PeerId) -> Boolean,
-    ): SessionLayer = SessionManager(identity, mesh, scope, clock, directory = directory, known = known, random = random)
+        nonces: (LinkId) -> LinkNonces?,
+    ): SessionLayer = SessionManager(identity, mesh, scope, clock, directory = directory, known = known, nonces = nonces, random = random)
 }

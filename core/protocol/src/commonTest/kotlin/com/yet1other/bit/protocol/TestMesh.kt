@@ -24,6 +24,7 @@ import com.yet1other.bit.mesh.wire.PacketType
 import com.yet1other.bit.mesh.wire.SignedBroadcast
 import com.yet1other.bit.transport.HopAck
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.vault.IdentityKeys
 import kotlinx.coroutines.CoroutineScope
@@ -121,7 +122,18 @@ internal class FakeMesh(val self: PeerId, private val scope: CoroutineScope) : M
     override val neighborLinks: StateFlow<Map<PeerId, LinkId>> = links
     override val neighbors: StateFlow<Set<PeerId>> = links.map { it.keys }.stateIn(scope, SharingStarted.Eagerly, emptySet())
     override val counters: StateFlow<MeshCounters> = MutableStateFlow(MeshCounters())
-    override val hopAcks: Flow<HopAck> = emptyFlow()
+    private val hopAckFlow = MutableSharedFlow<HopAck>(extraBufferCapacity = 256)
+    override val hopAcks: Flow<HopAck> = hopAckFlow
+
+    /** The LINK_HELLO nonces of the links; empty: no link can be bound. */
+    val nonces = HashMap<LinkId, LinkNonces>()
+
+    /** The link to [other] is [link] on this side; the two sides know each other's nonce, made from [seed]. */
+    fun linkTo(link: LinkId, seed: Int) {
+        val own = { mesh: FakeMesh -> ByteArray(16) { (seed + if (mesh.self < mesh.other.self) 0 else 100).toByte() } }
+        nonces[link] = LinkNonces(sent = own(this), received = own(other))
+        links.value = mapOf(other.self to link)
+    }
     override val written: Flow<Long> = emptyFlow()
 
     // The session layer has no broadcasts. Written out, so the interface needs no defaults for this fake.
@@ -174,6 +186,7 @@ internal class FakeMesh(val self: PeerId, private val scope: CoroutineScope) : M
 
     override fun ackOpened(packet: ReceivedPacket, epoch: Int) {
         acked += packet.parts.map { it.value } to epoch
+        if (::other.isInitialized) other.hopAckFlow.tryEmit(HopAck(packet.ingress, packet.parts.map { it.value }, epoch))
     }
 
     /** Puts [packet] into this side's inbox as if it came over the air. */
@@ -273,13 +286,13 @@ internal fun TestScope.sessionPair(
     mb.other = ma
     for (mesh in listOf(ma, mb)) mesh.onNonceReuse = { launch { fail("a key and nonce sealed twice") } }
     before(ma, mb)
-    val sa = SessionManager(a, ma, CoroutineScope(backgroundScope.coroutineContext + contextA), clock, fallbackMs = fallbackMs, ownCapabilities = capabilitiesA, directory = directory(ma), linkSender = LinkSender(ma::sendVia), random = random(ma))
+    val sa = SessionManager(a, ma, CoroutineScope(backgroundScope.coroutineContext + contextA), clock, fallbackMs = fallbackMs, ownCapabilities = capabilitiesA, directory = directory(ma), linkSender = LinkSender(ma::sendVia), random = random(ma), nonces = ma.nonces::get)
     var runB: Job? = null
     val newB = {
         runB?.cancel()
         val job = Job(backgroundScope.coroutineContext[Job]).also { runB = it }
         val scope = CoroutineScope(backgroundScope.coroutineContext + job)
-        SessionManager(b, mb, scope, clock, { X25519.generate() }, fallbackMs, capabilitiesB, knownB, directory(mb), LinkSender(mb::sendVia), random(mb))
+        SessionManager(b, mb, scope, clock, { X25519.generate() }, fallbackMs, capabilitiesB, knownB, directory(mb), LinkSender(mb::sendVia), random(mb), mb.nonces::get)
             .also { scope.clearSharedCipherAfterFailedOpens(it) }
     }
     val sb = newB()

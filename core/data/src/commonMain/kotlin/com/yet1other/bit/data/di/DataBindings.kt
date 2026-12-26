@@ -20,6 +20,7 @@ import com.yet1other.bit.data.saved.SavedRestore
 import com.yet1other.bit.data.settings.DefaultAppearanceRepository
 import com.yet1other.bit.data.settings.DefaultNotificationSettingsRepository
 import com.yet1other.bit.data.settings.DefaultSettingsRepository
+import com.yet1other.bit.data.verify.DefaultVerificationRepository
 import com.yet1other.bit.domain.chat.ChatDraftRepository
 import com.yet1other.bit.domain.chat.ChatHistoryRepository
 import com.yet1other.bit.domain.chat.ChatRepository
@@ -33,6 +34,7 @@ import com.yet1other.bit.domain.saved.SavedMessagesRepository
 import com.yet1other.bit.domain.settings.AppearanceRepository
 import com.yet1other.bit.domain.settings.NotificationSettingsRepository
 import com.yet1other.bit.domain.settings.SettingsRepository
+import com.yet1other.bit.domain.verify.VerificationRepository
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Binds
@@ -65,6 +67,9 @@ abstract class DataBindings {
 
     @Binds
     internal abstract val DefaultBlockRepository.bindBlockRepository: BlockRepository
+
+    @Binds
+    internal abstract val DefaultVerificationRepository.bindVerificationRepository: VerificationRepository
 
     @Binds
     internal abstract val DefaultPeopleRepository.bindPeopleRepository: PeopleRepository

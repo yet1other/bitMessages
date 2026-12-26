@@ -61,7 +61,7 @@ class FileOffersTest {
         val said = mutableListOf<DeliveryEvent>()
         val offers = FileOffers(rows, DefaultFileStore(disk, bytes, wall, dispatcher), { true }, wall, bytes, Mutex()) { said += it }
 
-        launch { offers.send(chat, peer, "/tmp/a", "a.pdf", "", replyTo = null, MessageStatus.QUEUED) }
+        launch { offers.send(chat, peer, "/tmp/a", "a.pdf", "", replyTo = null) { MessageStatus.QUEUED } }
         val id = written.await()
         launch { offers.cancel(chat, id) }
         runCurrent()
@@ -88,7 +88,7 @@ class FileOffersTest {
         val disk = SimDisk().also { it.contents["/tmp/a"] = ByteArray(10) }
         val said = mutableListOf<DeliveryEvent>()
         val offers = FileOffers(daos.files, DefaultFileStore(disk, bytes, wall, dispatcher), { true }, wall, bytes, Mutex()) { said += it }
-        val id = assertIs<SendFileResult.Committed>(offers.send(chat, peer, "/tmp/a", "a.pdf", "", replyTo = null, MessageStatus.QUEUED)).id
+        val id = assertIs<SendFileResult.Committed>(offers.send(chat, peer, "/tmp/a", "a.pdf", "", replyTo = null) { MessageStatus.QUEUED }).id
         val row = assertNotNull(daos.files.file(id.toBytes()))
         val offer = MessageId.of(assertNotNull(row.offer_event))
         suspend fun again(): SendAgainResult? {

@@ -86,6 +86,9 @@ import com.yet1other.bit.messaging.live.LiveFeed
 import com.yet1other.bit.messaging.voice.VoiceClock
 import com.yet1other.bit.messaging.voice.VoiceParts
 import com.yet1other.bit.messaging.peer.PeerWriter
+import com.yet1other.bit.messaging.verify.Verifier
+import com.yet1other.bit.messaging.Verification
+import com.yet1other.bit.database.verify.VerifyDao
 import com.yet1other.bit.protocol.IdentityPacketSigner
 import com.yet1other.bit.protocol.IdentityPacketVerifier
 import com.yet1other.bit.protocol.PinningAnnounceGate
@@ -101,20 +104,30 @@ import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.vault.IdentityKeys
 import com.yet1other.bit.vault.KeyVault
 import com.yet1other.bit.vault.KeyVaultResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -160,6 +173,8 @@ data class Diagnostics(
     /** The chunks of files (ADR-049): what was dropped, and frames beyond what the neighbor was granted. */
     val files: TransferCounters = TransferCounters(),
     val bulkFramesOverCredit: Long = 0,
+    /** Requests to verify from a neighbor over its share ([com.yet1other.bit.messaging.verify.VerifyReducer.MAX_QUESTIONS]). */
+    val verifyRequestsLimited: Long = 0,
     val timeline: List<Timeline.Entry> = emptyList(),
 )
 
@@ -175,6 +190,7 @@ internal val DELETED_KEPT_MS = (SendAgainLimit + OutboxTimeLimit + 7.days).inWho
  * stack of one run — link manager, mesh router, Noise sessions, delivery engine, inbox — each owner on its own
  * single-threaded dispatcher (architecture §7.1). A peer whose session is Established gets its `peer` row and
  * private chat (ADR-029), and [PeerWriter] keeps the nickname and the avatar in it; Established peers are the reachable ones. The Live area ([live]) runs on the same router.
+ * [stop] ends that stack, session keys included, and a later [start] builds a new one; only the link manager stays.
  */
 class DefaultMessaging(
     private val vault: KeyVault,
@@ -184,6 +200,7 @@ class DefaultMessaging(
     private val messages: MessageDao,
     private val files: FileDao,
     blockRows: BlockDao,
+    verifiedRows: VerifyDao,
     private val settings: SettingDao,
     private val linkManagers: LinkManagerFactory,
     private val routers: MeshRouterFactory,
@@ -215,20 +232,60 @@ class DefaultMessaging(
         val proven: UntilStored<PeerId, Pair<ProvenPeer, Long>>,
     )
 
+    private sealed interface Command {
+        data object Start : Command
+        class Stop(val done: CompletableDeferred<Unit>) : Command
+    }
+
+    /** What one start made; a stop cancels it. [delivery] ends after the rest, so the Outbox gets the last state. */
+    private class Run(process: CoroutineScope) {
+        val job = SupervisorJob(process.coroutineContext[Job])
+        val delivery = SupervisorJob(process.coroutineContext[Job])
+        val scope = CoroutineScope(process.coroutineContext + job)
+        var startup: Job? = null
+
+        @kotlin.concurrent.Volatile var linksStarted = false
+    }
+
+    /**
+     * The link manager, made once and kept over every run: only it knows whether Bluetooth is on (the radio says so
+     * only on a change), and while stopped it still hangs up a phone that connects late. It holds no keys. The identity
+     * cannot change under it: a wipe makes a new graph.
+     */
+    private class Radio(val links: LinkManager, val owner: CoroutineDispatcher)
+
     private val mutableMode = MutableStateFlow(RuntimeMode.Stopped)
     private val mutableNearby = MutableStateFlow<Set<PeerId>>(emptySet())
 
     /** Peers with a session, near or over hops: a message to one of them goes out now. */
     private val reachable = MutableStateFlow<Set<PeerId>>(emptySet())
     private val timeline = Timeline(clock)
-    private val known = KnownPeers(chats)
+    private val known = KnownPeers(chats, verifiedRows)
     private val blocks = Blocks(blockRows)
+    private val verifier = Verifier(
+        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::add, clock, wall, random,
+    )
     private val liveFeed = LiveFeed()
 
     /** One stream for the process: collect it before [start]. */
     val live: LiveStream get() = liveFeed
 
+    /** One for the process, over every run. */
+    val verification: Verification get() = verifier
+
     @kotlin.concurrent.Volatile private var stack: Stack? = null
+
+    @kotlin.concurrent.Volatile private var radio: Radio? = null
+
+    /** Used only by the coroutine that handles [commands]. */
+    private var run: Run? = null
+
+    /** In the order of the calls: the last one wins. Bound: a tap or a change of the settings makes one, and one that changes nothing is over at once. */
+    private val commands = Channel<Command>(Channel.UNLIMITED)
+
+    init {
+        scope.launch { for (command in commands) handle(command) }
+    }
 
     override val mode: StateFlow<RuntimeMode> = mutableMode.asStateFlow()
     override val nearby: StateFlow<Set<PeerId>> = mutableNearby.asStateFlow()
@@ -247,6 +304,7 @@ class DefaultMessaging(
     /**
      * Around a transaction that makes, closes or opens Outbox entries, and its event to delivery: a send, the time limit, Send again, a
      * delete, an edit and a block. Else delivery could hear of them in the other order and drop an entry that waits again, or keep one that is closed.
+     * A send also reads in it whether there is a run ([firstStatus]), so the end of a run either sees its row or is seen by it.
      */
     private val outboxLock = Mutex()
 
@@ -270,7 +328,7 @@ class DefaultMessaging(
 
     /**
      * Debug tools (ADR-031 item 1, the forced V2 D6 case): passes to `LinkManager.debugForceStuckReopen`. Does nothing
-     * before the runtime runs; a new runtime run starts with it off.
+     * before the runtime runs. It stays as set over a stop and a start; a new process starts with it off.
      */
     fun debugForceStuckReopen(enabled: Boolean) {
         stack?.links?.debugForceStuckReopen(enabled)
@@ -305,20 +363,49 @@ class DefaultMessaging(
             peerWritesFailed = s.peers.failed,
             files = chunks?.counters ?: TransferCounters(),
             bulkFramesOverCredit = s.links.bulkFramesOverCredit,
+            verifyRequestsLimited = verifier.limited,
             timeline = timeline.snapshot(),
         )
     }
 
     override fun start() {
+        commands.trySend(Command.Start)
+    }
+
+    override suspend fun stop() {
+        val done = CompletableDeferred<Unit>()
+        commands.trySend(Command.Stop(done))
+        done.await()
+    }
+
+    /** Never waits for a startup, so a stop can end it. */
+    private suspend fun handle(command: Command) {
         val from = mutableMode.value
-        if (from != RuntimeMode.Stopped && from != RuntimeMode.NoIdentity && from != RuntimeMode.Locked) return
-        if (!mutableMode.compareAndSet(from, RuntimeMode.Starting)) return
-        Log.i(TAG, "starting")
-        scope.launch {
-            val keys = databaseCallUntilDone("open the identity") { openIdentity() } ?: return@launch
-            databaseCallUntilDone("read the blocked peers") { blocks.load() }
-            build(keys)
-            mutableMode.value = RuntimeMode.Foreground
+        when (command) {
+            Command.Start -> {
+                if (from != RuntimeMode.Stopped && from != RuntimeMode.NoIdentity && from != RuntimeMode.Locked) return
+                run?.let { close(it) }
+                Log.i(TAG, "starting")
+                mutableMode.value = RuntimeMode.Starting
+                val next = Run(scope).also { run = it }
+                next.startup = next.scope.launch {
+                    val keys = databaseCallUntilDone("open the identity") { openIdentity() } ?: return@launch
+                    databaseCallUntilDone("read the blocked peers") { blocks.load() }
+                    build(keys, next)
+                    mutableMode.value = RuntimeMode.Foreground
+                }
+            }
+            is Command.Stop -> try {
+                run?.let {
+                    Log.i(TAG, "stopping")
+                    close(it)
+                    run = null
+                    mutableMode.value = RuntimeMode.Stopped
+                    Log.i(TAG, "stopped")
+                }
+            } finally {
+                command.done.complete(Unit)
+            }
         }
     }
 
@@ -347,9 +434,13 @@ class DefaultMessaging(
         }
     }
 
-    private suspend fun build(keys: IdentityKeys) {
+    private suspend fun build(keys: IdentityKeys, run: Run) {
+        val scope = run.scope
         val self = PeerId.of(keys.peerId)
-        val links = linkManagers.create(self, CoroutineScope(scope.coroutineContext + ownerDispatcher()))
+        val radio = radio ?: ownerDispatcher().let { owner ->
+            Radio(linkManagers.create(self, CoroutineScope(this.scope.coroutineContext + owner)), owner).also { radio = it }
+        }
+        val links = radio.links
         val gate = PinningAnnounceGate(known = known::contains)
         // The router needs a scope that runs one coroutine at a time: its state is plain maps (MeshRouterFactory).
         val mesh = routers.createSigned(
@@ -364,10 +455,11 @@ class DefaultMessaging(
             ?: MeshPeerDirectory(mesh, directoryScope, clock, wall, known = known::contains)
         val sealed = sessions.create(
             keys, mesh, CoroutineScope(scope.coroutineContext + ownerDispatcher()), directory, known::contains,
+            nonces = { links.links.value[it]?.nonces },
         )
         gate.attach(sealed)
         val session = SessionPastBlocks(sealed, blocks)
-        val deliveryScope = CoroutineScope(scope.coroutineContext + ownerDispatcher())
+        val deliveryScope = CoroutineScope(scope.coroutineContext + run.delivery + ownerDispatcher())
         val delivery = DeliveryEngine(deliveryScope, session, messages, clock, wall, outboxLock) { timeline.record(Timeline.Phase.Resend) }
         val voiceClock = VoiceClock(wall, clock)
         val inbox = Inbox(
@@ -382,8 +474,10 @@ class DefaultMessaging(
             hasRoom = { hasRoom(0) },
             isBlocked = blocks::contains,
             files = offers,
+            verify = verifier::received,
             toDelivery = delivery::offer,
         )
+        verifier.attach(session, scope)
         // Visible before the Outbox is read: a message sent from now on is offered to the engine directly;
         // one that is also in the snapshot is skipped by the reducer.
         val announces = AnnounceSchedule(keys, mesh, links.links, identities.own(), AnnounceSequence(settings, wall))
@@ -475,13 +569,15 @@ class DefaultMessaging(
                 before = now
             }
         }
-        // Replayed (last 64), so the steps of a link that comes up before this collector runs are kept.
-        scope.launch { links.linkUps.collect(timeline::record) }
-        liveFeed.start(scope, ownerDispatcher(), mesh, links.links)
+        // Replayed (last 64), so the steps of a link that comes up before this collector runs are kept; those of
+        // earlier runs are in the timeline already.
+        val startedAt = clock.nowMs()
+        scope.launch { links.linkUps.filter { it.atMs >= startedAt }.collect(timeline::record) }
+        liveFeed.start(scope, ownerDispatcher(), mesh, links.links, process = this.scope)
         writer.start(mesh.broadcasts, mesh.neighbors)
         announces.start(CoroutineScope(scope.coroutineContext + ownerDispatcher()))
         scope.launch { FileCleaner(files, fileStore).run() }
-        val transfer = transfers?.invoke(offers) ?: bulkTransfer(links, mesh, session)
+        val transfer = transfers?.invoke(offers) ?: bulkTransfer(scope, links, mesh, session)
         scope.launch { transfer.moving.collect { mutableMovingFiles.value = it } }
         scope.launch { databaseCallUntilDone("read the files on their way") { offers.attach(transfer) } }
         scope.launch { databaseCallUntilDone("read the known peers") { known.load() } }
@@ -491,10 +587,68 @@ class DefaultMessaging(
                 expireOutbox(delivery, voiceClock)
             }
         }
+        run.linksStarted = true
         links.start()
     }
 
-    private fun bulkTransfer(links: LinkManager, mesh: MeshRouter, session: SessionLayer): FileTransfer {
+    private suspend fun close(run: Run) {
+        // From here on a new message only goes to the Outbox.
+        var ended = stack
+        stack = null
+        run.startup?.cancelAndJoin()
+        // The startup may have made it since.
+        stack?.let { ended = it }
+        stack = null
+        // The stack runs on meanwhile, so acks that still come in count.
+        if (run.linksStarted) radio?.close()
+        run.job.cancelAndJoin()
+        ended?.let { withTimeoutOrNull(OUTBOX_MS) { it.delivery.finish() } }
+        // Also without a stack: the job lives until it is cancelled.
+        run.delivery.cancelAndJoin()
+        // Only then: a start after [RuntimeMode.Locked] closes a run without one, and must not wait for a send that holds the lock.
+        ended?.let {
+            it.session.close()
+            putBackSending()
+            offers.detach()
+        }
+        verifier.detach()
+        chunks = null
+        liveFeed.stop()
+        mutableMovingFiles.value = emptySet()
+        mutableDelivering.value = false
+        mutableNearby.value = emptySet()
+        mutableTyping.value = emptySet()
+        reachable.value = emptySet()
+        typingLock.withLock { typingSent.clear() }
+    }
+
+    /**
+     * A message stored as Sending at the last moment, or a status that [DeliveryEngine.finish] had no time to write. Nothing sends now.
+     * What the database refuses here the next start puts right.
+     */
+    private suspend fun putBackSending() {
+        try {
+            databaseCall("put back what was being sent") {
+                outboxLock.withLock {
+                    messages.openOutbox().filter { row -> row.status == MessageStatus.SENDING }
+                        .forEach { row -> messages.markPending(row.message_id, MessageStatus.QUEUED) }
+                }
+            }
+        } catch (_: CancellationException) {
+            // A wipe sealed the database: there is nothing to put back, and the stop goes on.
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private suspend fun Radio.close() = withContext(owner) {
+        // On the owner's own thread: the state is published just before its effects (stop scan, hang up) run, so a
+        // waiter elsewhere could return between the two.
+        links.stop()
+        val closed = withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } }
+        if (closed == null) Log.w(TAG, "links still closing after $LINKS_MS ms")
+    }
+
+    private fun bulkTransfer(scope: CoroutineScope, links: LinkManager, mesh: MeshRouter, session: SessionLayer): FileTransfer {
         val transfer = BulkFileTransfer(CoroutineScope(scope.coroutineContext + ownerDispatcher()), links, offers, fileStore, hasRoom, clock)
         chunks = transfer
         transfer.start(
@@ -545,6 +699,10 @@ class DefaultMessaging(
      */
     private fun deliveryNow(): DeliveryEngine? = stack?.delivery
 
+    /** Of a new message to [peer]. Under [outboxLock]: a stop first takes [stack] away and then puts back, under the lock, what is Sending. */
+    private fun firstStatus(peer: PeerId): String =
+        if (stack != null && peer in reachable.value) MessageStatus.SENDING else MessageStatus.QUEUED
+
     override suspend fun block(peer: PeerId): Boolean {
         val own = self ?: (vault.identity() as? KeyVaultResult.Present)?.let { PeerId.of(it.value.peerId) } ?: return false
         if (peer == own) return false
@@ -557,6 +715,7 @@ class DefaultMessaging(
                 offers.deletedLocked(ends.files.map(MessageId::of))
             }
             typingLock.withLock { typingSent.remove(peer) }
+            verifier.blocked(peer)
             true
         }
     }
@@ -590,7 +749,6 @@ class DefaultMessaging(
         val peer = PeerId.of(peerBytes)
         val id = MessageId.of(random.next(MessageId.SIZE))
         val now = wall.nowEpochMs()
-        val path = peer in reachable.value
         messages.insertOutgoing(
             NewOutgoing(
                 messageId = id.toBytes(),
@@ -599,11 +757,11 @@ class DefaultMessaging(
                 body = body,
                 nowMs = now,
                 expiresAtMs = now + OutboxTimeLimit.inWholeMilliseconds,
-                status = if (path) MessageStatus.SENDING else MessageStatus.QUEUED,
+                status = firstStatus(peer),
                 replyTo = replyTo?.toBytes(),
             ),
         )
-        known.sentTo(peer)
+        known.add(peer)
         deliveryNow()?.offer(DeliveryEvent.Enqueued(id, peer))
         // The message ends the indicator at the peer, so no stop is sent for it, and the next keystroke starts anew.
         typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
@@ -624,7 +782,6 @@ class DefaultMessaging(
         val parts = chunks.mapIndexed { index, data -> NewPart(index, random.next(MessageId.SIZE), data) }
         val sha256 = Sha256.hash(note.frames)
         val now = wall.nowEpochMs()
-        val path = peer in reachable.value
         messages.insertOutgoingMedia(
             NewOutgoing(
                 messageId = id.toBytes(),
@@ -633,7 +790,7 @@ class DefaultMessaging(
                 body = "",
                 nowMs = now,
                 expiresAtMs = now + OutboxTimeLimit.inWholeMilliseconds,
-                status = if (path) MessageStatus.SENDING else MessageStatus.QUEUED,
+                status = firstStatus(peer),
                 replyTo = replyTo?.toBytes(),
             ),
             NewMedia(
@@ -653,7 +810,7 @@ class DefaultMessaging(
             },
             encodePart = { encodePart(id, it) },
         )
-        known.sentTo(peer)
+        known.add(peer)
         deliveryNow()?.let { delivery ->
             delivery.offer(DeliveryEvent.Enqueued(id, peer))
             parts.forEach { delivery.offer(DeliveryEvent.Enqueued(MessageId.of(it.partId), peer, part = true)) }
@@ -670,36 +827,39 @@ class DefaultMessaging(
         val peer = PeerId.of(peerBytes)
         val album = PhotoContent.albumId(photos.size, random)
         val now = wall.nowEpochMs()
-        val path = peer in reachable.value
-        val rows = photos.mapIndexed { index, photo ->
+        val media = photos.mapIndexed { index, photo ->
             val parts = PhotoContent.split(photo.jpeg).mapIndexed { part, data -> NewPart(part, random.next(MessageId.SIZE), data) }
-            NewOwnPhoto(
-                NewOutgoing(
-                    messageId = random.next(MessageId.SIZE),
-                    chatId = chatId,
-                    recipient = peerBytes,
-                    body = if (index == 0) text else "",
-                    nowMs = now,
-                    expiresAtMs = now + OutboxTimeLimit.inWholeMilliseconds,
-                    status = if (path) MessageStatus.SENDING else MessageStatus.QUEUED,
-                    replyTo = replyTo?.toBytes().takeIf { index == 0 },
-                ),
-                NewMedia(
-                    mime = InnerPayload.PHOTO_MIME,
-                    size = photo.jpeg.size,
-                    parts = parts.size,
-                    sha256 = Sha256.hash(photo.jpeg),
-                    photo = NewPhoto(photo.width, photo.height, photo.blurhash, album?.let { AlbumPlace(it, index, photos.size) }),
-                ),
-                parts,
-            )
+            NewMedia(
+                mime = InnerPayload.PHOTO_MIME,
+                size = photo.jpeg.size,
+                parts = parts.size,
+                sha256 = Sha256.hash(photo.jpeg),
+                photo = NewPhoto(photo.width, photo.height, photo.blurhash, album?.let { AlbumPlace(it, index, photos.size) }),
+            ) to parts
         }
         // Split and hashed before the turn. Not cancelled between the rows and delivery: the preview closes with the send. One event for all, an
         // album is up to 170 entries.
         return withContext(NonCancellable) {
             sending(SendPhotosResult.Blocked) {
+                val status = firstStatus(peer)
+                val rows = media.mapIndexed { index, (photo, parts) ->
+                    NewOwnPhoto(
+                        NewOutgoing(
+                            messageId = random.next(MessageId.SIZE),
+                            chatId = chatId,
+                            recipient = peerBytes,
+                            body = if (index == 0) text else "",
+                            nowMs = now,
+                            expiresAtMs = now + OutboxTimeLimit.inWholeMilliseconds,
+                            status = status,
+                            replyTo = replyTo?.toBytes().takeIf { index == 0 },
+                        ),
+                        photo,
+                        parts,
+                    )
+                }
                 messages.insertOutgoingPhotos(rows) { message, part -> encodePart(MessageId.of(message.messageId), part) }
-                known.sentTo(peer)
+                known.add(peer)
                 val messageIds = rows.map { MessageId.of(it.message.messageId) }
                 val parts = rows.flatMap { row -> row.parts.map { MessageId.of(it.partId) } }
                 deliveryNow()?.offerUntilTaken(DeliveryEvent.SendNow(messageIds + parts, peer, parts.toSet()))
@@ -711,16 +871,15 @@ class DefaultMessaging(
 
     override suspend fun sendFile(chatId: Long, path: String, name: String, caption: String, replyTo: MessageId?): SendFileResult {
         val peer = chats.peerOf(chatId)?.let(PeerId::of) ?: return SendFileResult.NoSuchChat
-        val status = if (peer in reachable.value) MessageStatus.SENDING else MessageStatus.QUEUED
         // Not copied for nothing; the transaction decides.
         if (peer in blocks) return SendFileResult.Blocked
         val sent = try {
-            offers.send(chatId, peer, path, name, caption, replyTo, status)
+            offers.send(chatId, peer, path, name, caption, replyTo) { firstStatus(peer) }
         } catch (_: PeerBlocked) {
             SendFileResult.Blocked
         }
         if (sent is SendFileResult.Committed) {
-            known.sentTo(peer)
+            known.add(peer)
             typingLock.withLock { if (typingSent[peer]?.first == true) typingSent.remove(peer) }
         }
         return sent
@@ -741,7 +900,7 @@ class DefaultMessaging(
 
     override suspend fun sendAgain(chatId: Long, id: MessageId): SendAgainResult = outboxLock.withLock {
         val now = Instant.fromEpochMilliseconds(wall.nowEpochMs())
-        val status = { peer: ByteArray -> if (PeerId.of(peer) in reachable.value) MessageStatus.SENDING else MessageStatus.QUEUED }
+        val status = { peer: ByteArray -> firstStatus(PeerId.of(peer)) }
         offers.sendAgainLocked(chatId, id, status)?.let { return@withLock it }
         val again = messages.sendAgain(
             chatId,
@@ -898,6 +1057,12 @@ class DefaultMessaging(
 
     private companion object {
         const val TAG = "Runtime"
+
+        /** [stop] takes 2.3 s at most, and what the database needs: this for the links, which hang up after 2 s at most ... */
+        const val LINKS_MS = 2_100L
+
+        /** ... and this for the last status writes. */
+        const val OUTBOX_MS = 200L
 
         /** A start goes again after this long while typing goes on; the peer's timeout is 15 s. */
         const val TYPING_REFRESH_MS = 10_000L

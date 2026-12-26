@@ -437,8 +437,8 @@ class FileSimTest {
 
     @Test
     fun anOfferAndItsAnswersGoOverARelayThatTakesNoFilesItself() = runTest(timeout = 10.minutes) {
-        val p = linked(174)
-        val relay = SimNode("C", p.air, this, 174 * 31 + 3, capabilities = noFiles)
+        val p = linked(188)
+        val relay = SimNode("C", p.air, this, 188 * 31 + 3, capabilities = noFiles)
         relay.start()
         awaitUntil("C knows both", maxMs = 60_000) { relay.runtime.nearby.value.size == 2 }
         p.air.setInRange("A", "B", false)

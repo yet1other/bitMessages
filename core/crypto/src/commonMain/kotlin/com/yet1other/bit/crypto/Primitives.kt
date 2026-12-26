@@ -5,6 +5,7 @@ import dev.whyoleg.cryptography.algorithms.ChaCha20Poly1305
 import dev.whyoleg.cryptography.algorithms.EdDSA
 import dev.whyoleg.cryptography.algorithms.HMAC
 import dev.whyoleg.cryptography.algorithms.SHA256
+import dev.whyoleg.cryptography.algorithms.SHA512
 import dev.whyoleg.cryptography.algorithms.XDH
 
 /** The platform provider: JDK + BouncyCastle on Android, CryptoKit on Apple (ADR-004). */
@@ -92,6 +93,10 @@ object Sha256 {
     fun hmac(key: ByteArray, data: ByteArray): ByteArray =
         platformProvider.get(HMAC).keyDecoder(SHA256).decodeFromByteArrayBlocking(HMAC.Key.Format.RAW, key)
             .signatureGenerator().generateSignatureBlocking(data)
+}
+
+object Sha512 {
+    fun hash(data: ByteArray): ByteArray = platformProvider.get(SHA512).hasher().hashBlocking(data)
 }
 
 /** ChaCha20-Poly1305 (RFC 8439) with a caller-chosen 12-byte nonce, as Noise uses it. */

@@ -1,0 +1,25 @@
+-- Whom the user verified (ADR-013, schema 19): peer.verified_at in Chat.sq. It holds for the keys of the row, which never change (setPeerKeys).
+
+-- A peer id is only 8 bytes of the fingerprint: the user compared the whole keys, so they must be those of the row.
+-- Nobody is verified while blocked.
+setVerified:
+UPDATE peer SET verified_at = :at
+WHERE peer_id = :peer_id AND noise_key IS NOT NULL AND fingerprint = :fingerprint
+    AND NOT EXISTS (SELECT 1 FROM blocked_peer b WHERE b.peer_id = :peer_id);
+
+clearVerified:
+UPDATE peer SET verified_at = NULL WHERE peer_id = ? AND verified_at IS NOT NULL;
+
+verifiedPeers:
+SELECT p.peer_id, p.nickname, p.avatar_seed, p.last_seen, p.verified_at,
+       EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.peer_id AND c.kind = 'PRIVATE' AND c.user_wrote = 1) AS user_wrote,
+       EXISTS (SELECT 1 FROM blocked_peer b WHERE b.peer_id = p.peer_id) AS blocked
+FROM peer p WHERE p.verified_at IS NOT NULL
+ORDER BY p.verified_at DESC, p.peer_id;
+
+verifiedIds:
+SELECT peer_id FROM peer WHERE verified_at IS NOT NULL;
+
+-- What a handshake proved; no row before the first one.
+keysOf:
+SELECT noise_key, signing_key FROM peer WHERE peer_id = ? AND noise_key IS NOT NULL AND signing_key IS NOT NULL;
