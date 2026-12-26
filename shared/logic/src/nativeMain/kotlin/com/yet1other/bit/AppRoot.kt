@@ -25,6 +25,7 @@ import com.yet1other.bit.wipe.AudioSwitch
 import com.yet1other.bit.wipe.DatabaseSwitch
 import com.yet1other.bit.wipe.DefaultWipeService
 import com.yet1other.bit.wipe.FileSwitch
+import com.yet1other.bit.wipe.MeshSwitch
 import com.yet1other.bit.wipe.NativePlatformWipe
 import com.yet1other.bit.wipe.RadioSwitch
 import com.yet1other.bit.wipe.SavedKeep
@@ -55,9 +56,9 @@ import platform.Foundation.NSCoder
  *
  * After a wipe the app does not quit (Apple forbids it, and App Review rejects apps that do): the radio of the old
  * graph is switched off and its database sealed before the files go, a new graph is built over the same secret store,
- * and [launch] shows a new root on C1. The old graph's mesh runtime and repositories stay in memory until the
- * process ends, cut off from the radio and from every database file, the new `app.db` included: a call they make
- * ends with a cancellation (review of PR 13, finding 1). Interim until `MeshRuntime.stop()` exists.
+ * and [launch] shows a new root on C1. The old graph's mesh is stopped, so
+ * its session keys are zeroed; its repositories stay in memory until the process ends, cut off from the radio and from
+ * every database file, the new `app.db` included: a call they make ends with a cancellation (review of PR 13, finding 1).
  */
 class AppRoot(
     private val lifecycle: Lifecycle,
@@ -76,9 +77,10 @@ class AppRoot(
     private val keep = SavedKeep(secrets, CoroutineScope(SupervisorJob() + Dispatchers.Default), wipePending = marker::exists)
     private val audio = AudioSwitch()
     private val files = FileSwitch(NativeFileDisk())
+    private val mesh = MeshSwitch(CoroutineScope(SupervisorJob() + Dispatchers.Default))
     private val wipe = DefaultWipeService(
         marker = marker,
-        steps = AppWipeSteps(secrets, radios, databases, keep, NativePlatformWipe(), audio, files),
+        steps = AppWipeSteps(secrets, radios, databases, keep, NativePlatformWipe(), audio, files, mesh),
         scope = MainScope(),
         clock = SystemClocks.monotonic,
         afterWipe = ::reset,
@@ -160,6 +162,7 @@ class AppRoot(
         keep.attach(it.savedRestore)
         audio.attach(it.audioShutdown)
         files.attach(it.fileStore)
+        mesh.attach(it.meshRuntime)
     }
 
     /**
