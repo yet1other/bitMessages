@@ -12,7 +12,7 @@ import kotlin.time.Instant
 interface VerificationRepository {
     /**
      * What this phone shows to be scanned, a new one every 30 s while somebody collects. Only a code that was shown can be answered, so
-     * [requests] is silent for a phone that shows none.
+     * [request] is silent for a phone that shows none.
      */
     val myCode: Flow<MyCode>
 
@@ -22,8 +22,11 @@ interface VerificationRepository {
      */
     fun scan(text: String, expected: PeerId?): Flow<ScanStep>
 
-    /** Somebody near scanned the code this phone shows. Each is answered once with [answer]; it ends by itself after a minute. */
-    val requests: Flow<VerifyRequest>
+    /**
+     * The question to show now: somebody near scanned the code this phone shows. Null when there is none, also as soon as one is over (a minute, an
+     * [answer], a block, no connection any more); then the next one follows. The screen must show the name and the fingerprint with the code.
+     */
+    val request: Flow<VerifyRequest?>
 
     /** [match]: the user saw the same code on the other phone. False when it could not be stored or is over; then nothing changed. */
     suspend fun answer(request: VerifyRequest, match: Boolean): Boolean

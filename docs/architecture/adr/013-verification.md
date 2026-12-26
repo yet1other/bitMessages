@@ -12,7 +12,7 @@ compare path: one 60-digit safety number (12 groups of 5).
 |---|---|
 | QR payload | `ver(1) noiseKey(32) signingKey(32) V(16) issuedAt(4)` + Ed25519 signature (≈ 150 B, binary QR) |
 | One-time value `V` | new every 30 s; the phone remembers the last 2 values (60 s) and marks each used once |
-| Check code | `HMAC-SHA256(key = V, fpLow ‖ fpHigh)`, first 4 bytes, 8 hex in 2 groups ("A7F3 09C2"); fingerprints sorted |
+| Check code | `HMAC-SHA256(key = V, fpLow ‖ fpHigh)`, first 4 bytes, 8 hex in 2 groups ("A7F3 09C2"); fingerprints sorted (the formula: see the amendment) |
 | Confirm request | VERIFY_REQUEST{V} inside Noise |
 | 1-hop rule | accept only if `ReceivedPacket.hops == 0` **and** the ingress link is bound to the sender: after a Noise session exists, each side sends LINK_BIND{linkNonce} on every direct link; a link is bound to peer P when P's session delivers the nonce of that link |
 | Result | Codes match → both Verified (VERIFY_CONFIRM); Codes are different → both "Not verified" (VERIFY_REJECT) |
@@ -54,3 +54,12 @@ Idea sources: Signal safety numbers (numeric fingerprint), bitchat QR verificati
   pictures from strangers, so it is limited to QR codes, stays on its newest version, and what it gives is untrusted text until our strict codec took it.
   Drawing stays with qrose. Pictures of the camera are never stored.
 - **CAMERA in the Android manifest** changes the photo camera of a chat: it has to ask for the permission first.
+- **The check code is computed slowly (review, 2026-12-26).** 4 bytes can be searched: somebody who photographs the QR code and keeps the real scanner
+  away has a minute to find keys of their own that give the same code, about 2^32 tries, seconds on one graphics card. It stays 2 groups of 4 hex, but
+  is now the first 4 bytes of PBKDF2-HMAC-SHA512 with 200 000 iterations, password `domain ‖ fpLow ‖ fpHigh`, salt `V`, in place of the one HMAC of the
+  table. The same search then needs thousands of graphics cards within the minute. The question on the phone that shows the code always has the name
+  and the start of the fingerprint too: the attacker's fingerprint is another one.
+- **Limits, for the external crypto review:** a relay that also copies the LINK_HELLO nonces in real time passes the bind, and only comparing the code
+  protects; two sets of keys with the same 8-byte `PeerId` (about 2^64 tries) share a chat, and other keys than the verified ones end the
+  verification.
+- **"Different code"** also ends an earlier verification, on both phones. Only the peer this phone just scanned can cause it.
