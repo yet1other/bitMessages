@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.measureTime
 
 /** The vectors come from Python (hashlib, hmac, cryptography), not from this code. */
 class VerificationTest {
@@ -35,9 +36,16 @@ class VerificationTest {
 
     @Test
     fun theCheckCodeIsTheSameOnBothPhones() {
-        assertEquals(listOf("F285", "8CE5"), VerifyNumbers.checkCode(value, a.fingerprint, b.fingerprint))
-        assertEquals(listOf("F285", "8CE5"), VerifyNumbers.checkCode(value, b.fingerprint, a.fingerprint))
-        assertNotEquals(listOf("F285", "8CE5"), VerifyNumbers.checkCode(bytes(201, 16), a.fingerprint, b.fingerprint))
+        assertEquals(listOf("098B", "F13C"), VerifyNumbers.checkCode(value, a.fingerprint, b.fingerprint))
+        assertEquals(listOf("098B", "F13C"), VerifyNumbers.checkCode(value, b.fingerprint, a.fingerprint))
+        assertEquals(listOf("663A", "2A3D"), VerifyNumbers.checkCode(bytes(201, 16), a.fingerprint, b.fingerprint))
+        println("check code: ${measureTime { VerifyNumbers.checkCode(value, a.fingerprint, b.fingerprint) }}")
+    }
+
+    /** The password is any bytes, no text: from 128 on they are no UTF-8. */
+    @Test
+    fun pbkdf2TakesBytes() {
+        assertEquals("f3a1da2b0ea445b853dfa1cf1658e2595ec71f82a4a0b0cb9c64fae4d23ef8a32e16e6da45fc7c4172342f1db0af3da4edcd7c86890a5ff1b9d5961700650c25", pbkdf2Sha512(bytes(128, 87), bytes(1, 16), 3).toHexString())
     }
 
     @Test

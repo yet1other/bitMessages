@@ -99,6 +99,12 @@ object Sha512 {
     fun hash(data: ByteArray): ByteArray = platformProvider.get(SHA512).hasher().hashBlocking(data)
 }
 
+/**
+ * PBKDF2-HMAC-SHA512 (RFC 8018), its first block of 64 bytes. Not the library's: on Android it takes the password as UTF-8 text only, and CryptoKit
+ * has none.
+ */
+internal expect fun pbkdf2Sha512(password: ByteArray, salt: ByteArray, iterations: Int): ByteArray
+
 /** ChaCha20-Poly1305 (RFC 8439) with a caller-chosen 12-byte nonce, as Noise uses it. */
 object ChaChaPoly {
     const val TAG_SIZE = 16
