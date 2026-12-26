@@ -64,3 +64,4 @@ developer's other agents (Claude Duet) propose ADRs from 050 up, so two branches
 | [058](058-message-notifications.md) | Message notifications: one common notifier over the chat list, two thin platform presenters, no library; text off the lock screen by default | Proposed 2026-12-22, host-tested, not device-verified |
 | [059](059-ios-background.md) | The iPhone in the background: both CoreBluetooth modes, restoration identifiers, links that stay; no scheduler, no location | Draft 2026-12-22, plan only; radio steps wait for PR 38 |
 | [060](060-block.md) | Block a person: a rule of this phone, they are not told | Accepted 2026-12-25 |
+| [061](061-groups.md) | Groups: signed events that members pass on inside Noise, no group key; replaces ADR-012 | Draft 2026-12-26, waits for a decision |
