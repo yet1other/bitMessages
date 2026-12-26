@@ -118,7 +118,6 @@
 - 2026-12-25: A fourth action leaves the selection pill about 60 dp at 360 dp: look at Russian at 320 and 360 dp before adding one to a bar.
 - 2026-12-25 (ADR-049): PhotoViewer reads the chat through a ChatHistory of its own. A swipe to the first or last photo it knows loads one step more, so a long stretch without photos ends the swipe; a query for the photos of a chat (asked for) would end that.
 - 2026-12-25 (ADR-049): FileProvider (`<applicationId>.files`) serves `cache/shared-photos` (to read) and `cache/picked-photos/camera` (the camera app writes). The wipe empties both, the start too but for a recent photo of the camera: the system may have ended the app under the camera, and gives it the result after. `cache/open-files` holds the readable copies of files; FileStore.follow empties it at the start and after 10 minutes away. A new path needs both too.
-- 2026-12-25: Android's camera app needs no permission only while the manifest does not declare CAMERA. When pairing by QR code adds it, `rememberPhotoCamera` has to ask first, or the launch throws SecurityException and the chat says "The camera is not available".
 - 2026-12-25: A sheet over a screen that is always dark must be inside its AppTheme: the sheet's window picks the colour of the system's icons from the theme.
 - 2026-12-25: `Composer.editing.caption` is set for a photo: empty is allowed, and the limit is PhotoLimits.MAX_CAPTION_BYTES (`ChatStore.State.maxEditBytes`).
 - 2026-12-25 (Ruslan): The attach button opens a section in the keyboard's place (`Panel.Attach` beside `Panel.Emoji`), not a menu. A new thing to attach is an entry of `AttachPanelComponent.Item`. Only what came back closes the section. With Photos alone the picker opens at once.
@@ -160,6 +159,12 @@
 - 2026-12-26: iOS wipe: `MeshSwitch` stops the wiped mesh beside the wipe, 3 s at most. The wipe must never wait for it.
 - 2026-12-26: a library in the version catalog that no module uses yet goes in `NOT_SHIPPED` of LibrariesTest; the commit that uses it removes it there and runs `exportLibraryDefinitions`.
 - 2026-12-26: `MeshServiceHost`: the service comes at `Starting`, or at the leave of a cold start that has not got so far (`MeshServiceFollower.leaves`, in onStop, while the activity still counts as started: Android allows it if the activity was really on top). `MeshStopWakeLock` holds the processor for the 30 s with work in the background off.
+- 2026-12-26: verification (ADR-013): `myCode` is collected only by the page or dialog that shows it, with the app in front. The question of a scanned phone (`feature:verify`) lives in a ChildSlot without a serializer: after a new process no old code comes back. `VerifyRequest` is equal by id, or a name that arrives late opens the dialog twice.
+- 2026-12-26: CAMERA is in the manifest, so every use of the camera asks first through `CameraPermission` (`ui/common`), also the camera app of a chat. Refused once, Android asks again when the page opens again; refused for good, only the settings help.
+- 2026-12-26: `QrScanner` cannot run in a Compose UI test on iOS (no `LocalInteropContainer`) nor in a preview: `PreviewVerifyComponent` stays at `Camera.Asking`.
+- 2026-12-26: to try the scanner on the emulator: `-camera-back imagefile:<png>` with a QR code on the left third of a 1280x960 picture.
+- 2026-12-26: Settings panel: the extra page is a sealed config now; a state saved with the old enum is caught in `restorePanels` and opens the list. A change of a saved config always needs this.
+- 2026-12-26: a release build with R8 needs keep rules for Bouncy Castle (`-keep class org.bouncycastle.** { *; }`, `-dontwarn javax.naming.**`), else the app crashes at start. With them the app starts and scans; CameraX and zxing-cpp bring their own rules.
 
 ## Open items
 - 2026-12-26: Open: an app that is left before its first frame gets no service (Android refuses), and the mesh still starts and is frozen with its radio on. With work in the background off, core:data could help: in the 30 s after a leave the wish is Keep, not Run.
