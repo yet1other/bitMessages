@@ -37,6 +37,7 @@ import com.yet1other.bit.mesh.MeshRouter
 import com.yet1other.bit.mesh.MeshRouterFactory
 import com.yet1other.bit.mesh.PacketSigner
 import com.yet1other.bit.mesh.PacketVerifier
+import com.yet1other.bit.messaging.MeshRuntime
 import com.yet1other.bit.messaging.runtime.DefaultMessaging
 import com.yet1other.bit.protocol.SessionLayerFactory
 import com.yet1other.bit.protocol.SessionManager
@@ -79,6 +80,7 @@ class LiveTwoPhonesTest {
         val history: ChatHistoryRepository,
         val daos: DatabaseDaos,
         val disk: FailingDriver,
+        val runtime: MeshRuntime,
         /** The Live area after the app was started again; [repository] must be closed. */
         val startedAgain: () -> DefaultLiveAreaRepository,
     ) {
@@ -130,7 +132,7 @@ class LiveTwoPhonesTest {
         val saved = DefaultSavedMessagesRepository(daos.saved, daos.settings, wall, random, NoFiles)
         val chats = DefaultChatRepository(daos.chats, daos.messages, messaging, FakeSettingsRepository(), saved, repository, vault, dispatchers, wall)
         val history = DefaultChatHistoryRepository(daos.history, daos.messages, messaging, FakeSettingsRepository(), saved, repository, space(), dispatchers)
-        return Phone(repository, keys.fingerprint, chats, history, daos, disk, ::live)
+        return Phone(repository, keys.fingerprint, chats, history, daos, disk, messaging, ::live)
     }
 
     private suspend fun TestScope.await(what: String, done: suspend () -> Boolean) {
@@ -197,6 +199,43 @@ class LiveTwoPhonesTest {
             assertEquals(1, a.inArea(), "still counted for 10 s")
             assertEquals(listOf(false, false, true), a.texts().map { it.notSent })
             await("A left the area") { a.inArea() == 0 }
+        } finally {
+            a.repository.close()
+            b.repository.close()
+        }
+    }
+
+    /** The app is closed and opened again beside the same phones (ADR-054): no "You left the area", and the usual rule decides what is cleared. */
+    @Test
+    fun ourOwnStopIsNoLeavingAndOnlyALongOneClears() = runTest(timeout = 2.minutes) {
+        val air = SimAir(backgroundScope, seed = 7) { testScheduler.currentTime }
+        val a = phone("A", "Alex", air, seed = 11)
+        val b = phone("B", "Nino", air, seed = 12)
+        try {
+            suspend fun left(phone: Phone) = phone.repository.lines().first().count { it is ChatNote.YouLeft }
+            await("both in the area") { a.inArea() == 1 && b.inArea() == 1 }
+            assertEquals(SendResult.Committed, b.repository.sendText("before", null))
+            await("on A") { a.texts().size == 1 }
+
+            for ((away, kept) in listOf(30_000L to true, 60 * 60_000L to false)) {
+                a.runtime.stop()
+                runCurrent()
+                assertEquals(0, a.inArea())
+                assertEquals(1, a.texts().size, "nothing is cleared at the stop")
+                await("B sees it") { b.inArea() == 0 }
+                assertIs<ChatNote.YouLeft>(b.repository.lines().first().last(), "for B it is a leaving")
+                advanceTimeBy(away)
+                a.runtime.start()
+                await("both in the area again") { a.inArea() == 1 && b.inArea() == 1 }
+                assertEquals(if (kept) listOf("before") else emptyList(), a.texts().map { it.text }, "after $away ms")
+                assertEquals(0, left(a))
+            }
+
+            assertEquals(SendResult.Committed, b.repository.sendText("after", null))
+            await("the recorder heard it") { a.texts().map { it.text } == listOf("after") }
+            air.setInRange("A", "B", false)
+            await("A left the area") { a.inArea() == 0 }
+            assertEquals(1, left(a), "a real one still shows")
         } finally {
             a.repository.close()
             b.repository.close()

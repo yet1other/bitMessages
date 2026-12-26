@@ -101,7 +101,7 @@ internal class LiveFeed : LiveStream {
         run = null
         change {
             leaving.clear() // their timers ended with the scope
-            inArea.forEach(queue::left)
+            inArea.forEach { queue.left(it, stopped = true) }
             inArea.clear()
         }
     }

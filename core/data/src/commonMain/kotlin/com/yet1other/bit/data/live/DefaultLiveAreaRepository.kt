@@ -205,7 +205,8 @@ internal class DefaultLiveAreaRepository(
                 if (before > 0 && inArea == 0) {
                     // Left before the entry was done: the marks still say when this phone was last out, for the next entry.
                     if (enteredAt == null) databaseCall("mark the Live area as left") { retention.markLeft(now) }
-                    databaseCall("store a Live line") { insertSystem(LiveKind.LEFT, sender = null) }
+                    // Our own stop is no leaving (ADR-054): it writes no line, but the time out of the area counts from here.
+                    if (!event.stopped) databaseCall("store a Live line") { insertSystem(LiveKind.LEFT, sender = null) }
                 }
             }
             // Nobody sends it again: one that is not stored is not shown.

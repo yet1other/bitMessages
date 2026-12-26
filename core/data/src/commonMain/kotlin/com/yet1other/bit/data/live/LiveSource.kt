@@ -45,8 +45,8 @@ class LiveSender(val fingerprint: ByteArray, val nickname: String, val avatarSee
 
 /** What the mesh reports, in arrival order. */
 sealed interface LiveEvent {
-    /** Other phones in the area now (phase 1: direct Ready links whose peer announced). */
-    data class AreaChanged(val inArea: Int) : LiveEvent
+    /** Other phones in the area now (phase 1: direct Ready links whose peer announced). [stopped]: this phone's own mesh stopped, nobody went away. */
+    data class AreaChanged(val inArea: Int, val stopped: Boolean = false) : LiveEvent
 
     /** A packet from a peer. */
     sealed interface Received : LiveEvent {

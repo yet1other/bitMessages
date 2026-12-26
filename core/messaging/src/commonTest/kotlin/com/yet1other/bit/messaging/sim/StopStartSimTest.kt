@@ -388,6 +388,7 @@ class StopStartSimTest {
         p.a.runtime.stop()
         runCurrent()
         assertEquals(listOf(1, 0), area(), "at once, with no grace")
+        assertEquals(LiveStreamEvent.AreaChanged(0, stopped = true), p.a.live.last(), "nobody went away")
 
         p.a.runtime.start()
         linked(p)
