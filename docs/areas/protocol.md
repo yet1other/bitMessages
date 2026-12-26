@@ -286,6 +286,14 @@
 - 2026-12-25 (ADR-060): Sends write their rows and tell delivery under `outboxLock`, or a block could cancel an entry before delivery hears that it exists. A new
   kind of send goes through `sending`. A start waits for a send that holds the lock.
 - 2026-12-25 (ADR-060): For a blocked sender the entry goes between SENT and QUEUED for 72 h, as with a peer that is away. A test must not expect SENT all the time.
+- 2026-12-26 (ADR-013): who is near is `SessionLayer.bound` and `InboundPayload.bound`, never `hops == 0`, `neighbors` or `neighborLinks`: any phone on the way can
+  change a hop count or name another neighbor. LINK_BIND carries the nonce the sender GOT on the link; the receiver compares it with the one it SENT on the ingress
+  link. It ends in `SessionManager` and never reaches the inbox. A receiver that does not see the link yet gives no hop ack, so it comes again (5 s, 4 tries).
+  A phone that also copies the LINK_HELLOs passes; there the person who compares the check code is the defence.
+- 2026-12-26 (ADR-013): `Verifier` lives as long as the process, its rules are in `VerifyReducer`. An event of a neighbor may be dropped (the phone that scans asks
+  again after 3 s), every other one goes through `take` or `surely`. V, codes and numbers have a `toString` of their own; do not log a state or an event as text.
+- 2026-12-26: LINK_BIND is one more sealed packet per phone and new link. A sim that counts sealed packets counts it, and it moved the luck of the seeds: links that
+  reopen under loss or duplicates are as many as before (150 seeds each way), but at other seeds. `FirstContactAckTest` needs 40 ms per write now.
 
 ## Open items
 - When a duplicate link closes, one phone can see no Ready link for some ms. It resets its session, the other one keeps
