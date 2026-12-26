@@ -21,6 +21,7 @@ import com.yet1other.bit.mesh.ReceivedPacket
 import com.yet1other.bit.mesh.isReachable
 import com.yet1other.bit.mesh.wire.PacketType
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.transport.PowerProfile
 import com.yet1other.bit.vault.IdentityKeys
@@ -88,6 +89,8 @@ class SessionManager(
      * times pass zero bytes from test code (review 3.5 finding 13).
      */
     private val random: RandomBytes,
+    /** The LINK_HELLO nonces of a Ready link; null = not Ready, or a test without them: then no link is bound. */
+    private val nonces: (LinkId) -> LinkNonces? = { null },
 ) : SessionLayer {
 
     private val self = PeerId.of(identity.peerId)
@@ -128,6 +131,7 @@ class SessionManager(
     private val provenFlow = MutableStateFlow<Map<PeerId, EstablishedPeer>>(emptyMap())
     private val countersFlow = MutableStateFlow(SessionCounters())
     private val capabilitiesFlow = MutableStateFlow<Map<PeerId, PeerCapabilities>>(emptyMap())
+    private val boundFlow = MutableStateFlow<Map<PeerId, LinkId>>(emptyMap())
 
     override val received: Flow<InboundPayload> = receivedFlow.asSharedFlow()
     override val peers: Flow<EstablishedPeer> = peersFlow.asSharedFlow()
@@ -135,6 +139,7 @@ class SessionManager(
     override fun establishedPeer(peer: PeerId): EstablishedPeer? = provenFlow.value[peer]
     override val counters: StateFlow<SessionCounters> = countersFlow.asStateFlow()
     override val capabilities: StateFlow<Map<PeerId, PeerCapabilities>> = capabilitiesFlow.asStateFlow()
+    override val bound: StateFlow<Map<PeerId, LinkId>> = boundFlow.asStateFlow()
 
     init {
         scope.launch {
@@ -165,6 +170,12 @@ class SessionManager(
             }
         }
         scope.launch {
+            // Like [unannounced], what this reads is only used in [scope], which runs one coroutine at a time.
+            mesh.hopAcks.collect { ack ->
+                sessions.values.firstOrNull { it.bind?.epoch == ack.epoch && it.bind?.packets.orEmpty().any(ack.packetIds::contains) }?.let(::bindArrived)
+            }
+        }
+        scope.launch {
             // A Ready link counts even while the directory does not show it yet.
             combine(mesh.neighborLinks, directory?.reachability ?: flowOf(emptyMap())) { links, all ->
                 Command.Reach(
@@ -176,9 +187,13 @@ class SessionManager(
         }
     }
 
-    override suspend fun send(to: PeerId, inner: ByteArray): SessionSendResult {
+    override suspend fun send(to: PeerId, inner: ByteArray): SessionSendResult = send(to, inner, onlyBound = false)
+
+    override suspend fun sendBound(to: PeerId, inner: ByteArray): SessionSendResult = send(to, inner, onlyBound = true)
+
+    private suspend fun send(to: PeerId, inner: ByteArray, onlyBound: Boolean): SessionSendResult {
         val reply = CompletableDeferred<SessionSendResult>()
-        if (!commands.trySend(Command.Send(to, inner, reply)).isSuccess) {
+        if (!commands.trySend(Command.Send(to, inner, onlyBound, reply)).isSuccess) {
             dropped("send") { copy(sendsRefused = sendsRefused + 1) }
             return SessionSendResult.Backpressure
         }
@@ -209,6 +224,7 @@ class SessionManager(
         handshakes().forEach(NoiseXxHandshake::destroy)
         sessions.clear()
         unannounced.clear()
+        boundFlow.value = emptyMap()
         capabilitiesFlow.value = emptyMap()
         publishEstablished()
     }
@@ -286,6 +302,9 @@ class SessionManager(
         /** The message 1 of that handshake: a repeat that was slower than message 3 needs no answer. */
         var message1: ByteArray? = null
 
+        /** Our LINK_BIND of the current link and session. */
+        var bind: BindOnTheWay? = null
+
         val ownHandshake: Boolean get() = initiating != null || unconfirmed != null
     }
 
@@ -312,7 +331,7 @@ class SessionManager(
         class Packet(val packet: ReceivedPacket) : Command
         class Reach(val links: Map<PeerId, LinkId>, val reachable: Set<PeerId>, val outOfRange: Set<PeerId>) : Command
         class Doubt(val peer: PeerId) : Command
-        class Send(val to: PeerId, val inner: ByteArray, val reply: CompletableDeferred<SessionSendResult>) : Command
+        class Send(val to: PeerId, val inner: ByteArray, val onlyBound: Boolean, val reply: CompletableDeferred<SessionSendResult>) : Command
         class TimerFired(val timer: SessionTimer) : Command
     }
 
@@ -326,6 +345,7 @@ class SessionManager(
         data class Retry(override val peer: PeerId, override val generation: Int) : SessionTimer
         data class Fallback(override val peer: PeerId, override val generation: Int) : SessionTimer
         data class Unreported(override val peer: PeerId, override val generation: Int) : SessionTimer
+        data class Bind(override val peer: PeerId, override val generation: Int) : SessionTimer
         data class LateKeys(override val peer: PeerId, override val generation: Int) : SessionTimer
     }
 
@@ -354,6 +374,7 @@ class SessionManager(
             if (session.link == link) continue
             val before = session.link
             session.link = link
+            bindLink(session)
             when {
                 // Another link, or the first one to a peer reached over hops: the peer may have restarted with no loss
                 // known here. Keep the session, but a handshake in progress starts again: a peer that restarted does
@@ -370,6 +391,7 @@ class SessionManager(
                 }
             }
         }
+        boundFlow.update { all -> all.filter { (peer, link) -> links[peer] == link } }
         for (session in sessions.values.toList()) {
             session.relayedReads.keys.retainAll(links.values.toSet())
             if (session.peer !in links) {
@@ -443,6 +465,8 @@ class SessionManager(
         timers.cancel(SessionTimer.Fallback(peer, generation))
         timers.cancel(SessionTimer.Unreported(peer, generation))
         timers.cancel(SessionTimer.LateKeys(peer, generation))
+        timers.cancel(SessionTimer.Bind(peer, generation))
+        boundFlow.update { it - peer }
         dropLate(session)
     }
 
@@ -486,6 +510,10 @@ class SessionManager(
 
     /** Over hops nothing starts by itself: a handshake costs three packets on every hop. */
     private fun send(command: Command.Send): SessionSendResult {
+        if (command.onlyBound) {
+            val link = boundLink(command.to) ?: return SessionSendResult.NoRoute
+            return seal(command.to, command.inner, link)
+        }
         val result = seal(command.to, command.inner)
         if (result == SessionSendResult.NoSession && command.to !in outOfRange) {
             val session = sessions.getOrPut(command.to) { newSession(command.to) }
@@ -730,6 +758,8 @@ class SessionManager(
             session.previousUntilMs = clock.nowMs() + PREVIOUS_KEYS_MS
         }
         session.transport = cipher
+        // The proof of the link was of these keys. A peer id is only 8 bytes of them.
+        if (session.proven?.fingerprint?.contentEquals(peer.fingerprint) == false) boundFlow.update { it - peer.peer }
         session.proven = peer
         session.epoch = peer.epoch
         session.establishedAtMs = clock.nowMs()
@@ -749,6 +779,7 @@ class SessionManager(
         unannounced[peer.peer] = peer
         announce.trySend(Unit)
         publishEstablished()
+        bindLink(session)
     }
 
     /** The handshake we started failed. */
@@ -784,6 +815,43 @@ class SessionManager(
         if (via == null) mesh.sendDirected(to, PacketType.NoiseHandshake, bytes) else linkSender.send(to, PacketType.NoiseHandshake, bytes, false, via)
     }
 
+    // --- which link is whose (ADR-013) --------------------------------------------------------------------
+
+    /** The link [peer] proved to be at the other end of, while it is still its link. */
+    private fun boundLink(peer: PeerId): LinkId? = boundFlow.value[peer]?.takeIf { mesh.neighborLinks.value[peer] == it }
+
+    /** Tells the peer once per link and session that we are at the other end of its link. */
+    private fun bindLink(session: PeerSession) {
+        val link = session.link ?: return
+        if (session.transport == null || session.bind?.let { it.link == link && it.epoch == session.epoch } == true) return
+        session.bind = BindOnTheWay(link, session.epoch)
+        sendBind(session)
+    }
+
+    private fun sendBind(session: PeerSession) {
+        val bind = session.bind ?: return
+        if (bind.done || bind.link != session.link || bind.epoch != session.epoch) return
+        nonces(bind.link)?.let { (seal(session.peer, LinkBind.encode(it.received), bind.link) as? SessionSendResult.Sent) }?.let { bind.packets += it.packetIds }
+        if (++bind.tries < BIND_TRIES) timers.start(SessionTimer.Bind(session.peer, session.generation), clock.nowMs() + spread(BIND_AGAIN_MS))
+    }
+
+    private fun bindArrived(session: PeerSession) {
+        session.bind?.done = true
+        timers.cancel(SessionTimer.Bind(session.peer, session.generation))
+    }
+
+    /** False = this phone does not see that link as the peer's yet: no hop ack, so the peer sends it again. */
+    private fun takeBind(session: PeerSession, packet: ReceivedPacket, epoch: Int, inner: ByteArray): Boolean {
+        val link = mesh.neighborLinks.value[packet.sender]
+        if (packet.hops == 0 && link == null) return false
+        val ours = nonces(packet.ingress)?.sent
+        val theirs = LinkBind.decode(inner)
+        val proven = packet.hops == 0 && link == packet.ingress && epoch == session.epoch && ours != null && ours.contentEquals(theirs)
+        if (proven) boundFlow.update { it + (packet.sender to packet.ingress) }
+        countersFlow.update { if (proven) it.copy(linksBound = it.linksBound + 1) else it.copy(bindsRefused = it.bindsRefused + 1) }
+        return true
+    }
+
     // --- transport ---------------------------------------------------------------------------------------
 
     private fun seal(to: PeerId, inner: ByteArray, via: LinkId? = null): SessionSendResult {
@@ -813,9 +881,14 @@ class SessionManager(
         val (epoch, plaintext) = open(session, packet.payload) ?: return
         session.heardAtMs = clock.nowMs()
         val inner = TransportPadding.unpad(plaintext) ?: return countBad()
+        if (LinkBind.isOne(inner)) {
+            if (takeBind(session, packet, epoch, inner)) mesh.ackOpened(packet, epoch)
+            return
+        }
+        val bound = packet.hops == 0 && epoch == session.epoch && boundLink(packet.sender) == packet.ingress
         // An empty one is a session confirmation (ADR-030). One without a place in the buffer is lost here: no hop ack
         // may say that we have it.
-        if (inner.isNotEmpty() && !receivedFlow.tryEmit(InboundPayload(packet.sender, packet.hops, packet.ingress, inner))) {
+        if (inner.isNotEmpty() && !receivedFlow.tryEmit(InboundPayload(packet.sender, packet.hops, packet.ingress, inner, bound))) {
             return dropped("payload") { copy(payloadsRefused = payloadsRefused + 1) }
         }
         // ADR-028: the hop ack goes only now that the packet opened, with the epoch of the session that opened it.
@@ -861,6 +934,7 @@ class SessionManager(
             is SessionTimer.Fallback -> initiateIfNeeded(session)
             is SessionTimer.Unreported -> unreported(session)
             is SessionTimer.LateKeys -> dropLate(session)
+            is SessionTimer.Bind -> sendBind(session)
         }
     }
 
@@ -937,6 +1011,10 @@ class SessionManager(
 
         /** Late keys of all peers together; one slot per peer besides (review 3.5 finding 11). */
         const val MAX_LATE_KEYS = 64
+
+        /** LINK_BIND without a hop ack goes again. More tries than a link lives without one. */
+        const val BIND_AGAIN_MS = 5_000L
+        const val BIND_TRIES = 4
         const val REKEY_MESSAGES = 1L shl 20
         const val REKEY_AFTER_MS = 24 * 60 * 60_000L
 
