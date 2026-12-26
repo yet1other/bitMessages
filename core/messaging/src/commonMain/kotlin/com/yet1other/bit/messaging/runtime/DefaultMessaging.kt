@@ -645,9 +645,12 @@ class DefaultMessaging(
     private suspend fun Radio.close() = withContext(owner) {
         // On the owner's own thread: the state is published just before its effects (stop scan, hang up) run, so a
         // waiter elsewhere could return between the two.
-        links.stop()
-        val closed = withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } }
-        if (closed == null) Log.w(TAG, "links still closing after $LINKS_MS ms")
+        // Asked again until it is so: "stopped" must not be said while the phone still scans and holds links.
+        while (true) {
+            links.stop()
+            if (withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } } != null) break
+            Log.w(TAG, "links not closed after $LINKS_MS ms, asking again")
+        }
     }
 
     private fun bulkTransfer(scope: CoroutineScope, links: LinkManager, mesh: MeshRouter, session: SessionLayer): FileTransfer {
@@ -1060,7 +1063,7 @@ class DefaultMessaging(
     private companion object {
         const val TAG = "Runtime"
 
-        /** [stop] takes 2.3 s at most, and what the database needs: this for the links, which hang up after 2 s at most ... */
+        /** [stop] takes 2.3 s, and what the database needs: this for the links, which hang up after 2 s at most (else they are asked again) ... */
         const val LINKS_MS = 2_100L
 
         /** ... and this for the last status writes. */

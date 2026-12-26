@@ -50,9 +50,9 @@ class StopStartSimTest {
 
     private class Phones(val a: SimNode, val b: SimNode, val air: SimAir)
 
-    private fun TestScope.phones(seed: Long, impairment: Impairment = Impairment()): Phones {
+    private fun TestScope.phones(seed: Long, impairment: Impairment = Impairment(), wrapLinks: (LinkManager) -> LinkManager = { it }): Phones {
         val air = SimAir(backgroundScope, seed) { testScheduler.currentTime }.also { it.impairment = impairment }
-        val a = SimNode("A", air, this, seed * 31 + 1, wrapRadio = ::Recorder).also { it.start() }
+        val a = SimNode("A", air, this, seed * 31 + 1, wrapRadio = ::Recorder, wrapLinks = wrapLinks).also { it.start() }
         val b = SimNode("B", air, this, seed * 31 + 2).also { it.start() }
         return Phones(a, b, air)
     }
@@ -84,6 +84,31 @@ class StopStartSimTest {
         p.a.runtime.start()
         advance(5 * 60_000)
         assertEquals("QUEUED", p.a.sentStatus()["waits"])
+    }
+
+    @Test
+    fun itIsNotStoppedBeforeTheLinkManagerIs() = runTest(timeout = 2.minutes) {
+        var asked = 0
+        val p = phones(7, wrapLinks = { real ->
+            object : LinkManager by real {
+                override fun stop() {
+                    if (++asked > 2) real.stop()
+                }
+            }
+        })
+        linked(p)
+        val stop = launch { p.a.runtime.stop() }
+        advance(4_000)
+        assertEquals(RuntimeMode.Foreground, p.a.runtime.mode.value)
+        assertFalse(stop.isCompleted)
+        stop.join()
+        assertEquals(3, asked)
+        assertEquals(RuntimeMode.Stopped, p.a.runtime.mode.value)
+        assertFalse(p.a.links.state.value.running)
+        advance(10_000) // a connection that was still being made
+        assertEquals(0, p.air.openConnections())
+        p.a.runtime.start()
+        linked(p)
     }
 
     @Test
