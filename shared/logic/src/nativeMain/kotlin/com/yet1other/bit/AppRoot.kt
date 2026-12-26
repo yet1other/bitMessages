@@ -1,11 +1,12 @@
 package com.yet1other.bit
 
-import com.yet1other.bit.common.state.SystemClocks
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.backhandler.BackDispatcher
 import com.arkivanov.essenty.lifecycle.Lifecycle
 import com.arkivanov.essenty.statekeeper.SerializableContainer
 import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
+import com.yet1other.bit.background.ScreenPresence
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.database.driver.nativeDatabaseDriverFactory
 import com.yet1other.bit.database.driver.nativeDatabaseVersionCheck
 import com.yet1other.bit.di.AppGraph
@@ -22,16 +23,17 @@ import com.yet1other.bit.vault.nativeSecretStore
 import com.yet1other.bit.wipe.AppWipeSteps
 import com.yet1other.bit.wipe.AudioSwitch
 import com.yet1other.bit.wipe.DatabaseSwitch
-import com.yet1other.bit.wipe.FileSwitch
-import com.yet1other.bit.wipe.SavedKeep
 import com.yet1other.bit.wipe.DefaultWipeService
+import com.yet1other.bit.wipe.FileSwitch
 import com.yet1other.bit.wipe.NativePlatformWipe
 import com.yet1other.bit.wipe.RadioSwitch
+import com.yet1other.bit.wipe.SavedKeep
 import com.yet1other.bit.wipe.fileWipeMarker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import platform.Foundation.NSCoder
 
 /**
@@ -62,6 +64,8 @@ class AppRoot(
     radio: () -> BleRadio,
     private val bluetooth: () -> BluetoothAccess,
     private val notifications: () -> NotificationAccess,
+    /** The app is on screen, for the life of the process: the graph that a wipe makes takes the same. */
+    private val inFront: StateFlow<Boolean>,
     private val graphStarted: (AppGraph) -> Unit,
 ) {
 
@@ -148,6 +152,7 @@ class AppRoot(
         radio = radios.current(),
         bluetooth = bluetooth(),
         notifications = notifications(),
+        presence = ScreenPresence(inFront),
         database = databases.current(nativeDatabaseDriverFactory()),
         secrets = secrets,
         wipe = wipe,
