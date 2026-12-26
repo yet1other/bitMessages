@@ -21,6 +21,7 @@ internal interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.Sta
         val notificationsAllowed: Boolean = false,
         val notifyMessages: Boolean = true,
         val textOnLockScreen: Boolean = false,
+        val backgroundMesh: Boolean = true,
         val fingerprintOpen: Boolean = false,
         /** How many peers are blocked. */
         val blocked: Int = 0,
@@ -43,6 +44,7 @@ internal interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.Sta
         data class NotificationPermissionRead(val allowed: Boolean) : Msg
         data class NotifyMessagesLoaded(val on: Boolean) : Msg
         data class TextOnLockScreenLoaded(val on: Boolean) : Msg
+        data class BackgroundMeshLoaded(val on: Boolean) : Msg
         data class BlockedLoaded(val count: Int) : Msg
         data object FingerprintToggled : Msg
     }

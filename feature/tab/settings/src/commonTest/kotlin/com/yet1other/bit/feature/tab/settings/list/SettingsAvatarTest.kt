@@ -26,6 +26,7 @@ import com.yet1other.bit.feature.tab.settings.FakeNotificationSettings
 import com.yet1other.bit.feature.tab.settings.dialog.nickname.EditNicknameComponent
 import com.yet1other.bit.feature.tab.settings.dialog.qr.MyQrCodeComponent
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStoreFactory
+import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,6 +170,7 @@ class SettingsAvatarTest {
             ),
             Preferences,
             access,
+            BackgroundWork(chosenByUser = true),
         )
         val context: ComponentContext = DefaultComponentContext(
             lifecycle = LifecycleRegistry().apply { resume() },

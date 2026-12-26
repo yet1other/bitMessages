@@ -42,6 +42,7 @@ internal class FakeAppearanceSettings : SettingsRepository, AppearanceRepository
     }
     override val backgroundMesh = MutableStateFlow(true)
     override suspend fun setBackgroundMesh(on: Boolean) {
+        room()
         backgroundMesh.value = on
     }
     override val about = AboutInfo("1.0", 1)

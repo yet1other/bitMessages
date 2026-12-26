@@ -21,7 +21,10 @@ import com.yet1other.bit.resources.ic_bluetooth
 import com.yet1other.bit.resources.ic_bluetooth_disabled
 import com.yet1other.bit.resources.ic_info
 import com.yet1other.bit.resources.ic_link_off
+import com.yet1other.bit.resources.ic_smartphone
 import com.yet1other.bit.resources.ic_wifi_tethering
+import com.yet1other.bit.resources.settings_background
+import com.yet1other.bit.resources.settings_background_summary
 import com.yet1other.bit.resources.settings_battery
 import com.yet1other.bit.resources.settings_battery_always
 import com.yet1other.bit.resources.settings_battery_always_desc
@@ -63,8 +66,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * C10 Network: Bluetooth mesh (turning it off asks first; off reads in the error colour), Fast transfer, Battery mode
- * (choice dialog), Paired devices with Unpair (asks first) and the pairing note. [showBack]: false when the page sits
+ * C10 Network: Bluetooth mesh (turning it off asks first; off reads in the error colour), Work in the
+ * background, Fast transfer, Battery mode (choice dialog; a null value of the model has no row), Paired devices with Unpair (asks first) and the pairing note. [showBack]: false when the page sits
  * beside the settings list.
  */
 @Composable
@@ -76,41 +79,62 @@ internal fun NetworkContent(component: NetworkComponent, modifier: Modifier = Mo
         title = stringResource(Res.string.settings_network),
         onBack = if (showBack) component::onBackClicked else null,
         modifier = modifier,
+        notSaved = component.notSaved,
     ) {
+        val mesh = model.bluetoothMesh
+        val fastTransfer = model.fastTransfer
+        val battery = model.battery
+        val count = 1 + listOfNotNull(mesh, fastTransfer, battery).size
         GroupedListSection {
+            if (mesh != null) {
+                GroupedSwitchListItem(
+                    index = 0,
+                    count = count,
+                    checked = mesh,
+                    onCheckedChange = { component.onBluetoothMeshToggled() },
+                    modifier = rowModifier,
+                    leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_bluetooth)) },
+                    supportingContent = {
+                        if (mesh) {
+                            Text(stringResource(Res.string.settings_mesh_on))
+                        } else {
+                            Text(stringResource(Res.string.settings_mesh_off), color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                ) { Text(stringResource(Res.string.settings_mesh)) }
+            }
+            val backgroundIndex = if (mesh == null) 0 else 1
             GroupedSwitchListItem(
-                index = 0,
-                count = 3,
-                checked = model.bluetoothMesh,
-                onCheckedChange = { component.onBluetoothMeshToggled() },
+                index = backgroundIndex,
+                count = count,
+                checked = model.background,
+                onCheckedChange = { component.onBackgroundToggled() },
                 modifier = rowModifier,
-                leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_bluetooth)) },
-                supportingContent = {
-                    if (model.bluetoothMesh) {
-                        Text(stringResource(Res.string.settings_mesh_on))
-                    } else {
-                        Text(stringResource(Res.string.settings_mesh_off), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-            ) { Text(stringResource(Res.string.settings_mesh)) }
-            GroupedSwitchListItem(
-                index = 1,
-                count = 3,
-                checked = model.fastTransfer,
-                onCheckedChange = { component.onFastTransferToggled() },
-                modifier = rowModifier,
-                leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_wifi_tethering)) },
-                supportingContent = { Text(stringResource(Res.string.settings_fast_summary)) },
-            ) { Text(stringResource(Res.string.settings_fast)) }
+                leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_smartphone)) },
+                supportingContent = { Text(stringResource(Res.string.settings_background_summary)) },
+            ) { Text(stringResource(Res.string.settings_background)) }
+            if (fastTransfer != null) {
+                GroupedSwitchListItem(
+                    index = backgroundIndex + 1,
+                    count = count,
+                    checked = fastTransfer,
+                    onCheckedChange = { component.onFastTransferToggled() },
+                    modifier = rowModifier,
+                    leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_wifi_tethering)) },
+                    supportingContent = { Text(stringResource(Res.string.settings_fast_summary)) },
+                ) { Text(stringResource(Res.string.settings_fast)) }
+            }
             // Opens a dialog, so no chevron.
-            GroupedListItem(
-                index = 2,
-                count = 3,
-                onClick = component::onBatteryModeClicked,
-                modifier = rowModifier,
-                leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_battery_saver)) },
-                supportingContent = { Text(stringResource(model.battery.label)) },
-            ) { Text(stringResource(Res.string.settings_battery)) }
+            if (battery != null) {
+                GroupedListItem(
+                    index = count - 1,
+                    count = count,
+                    onClick = component::onBatteryModeClicked,
+                    modifier = rowModifier,
+                    leadingContent = { SettingsRowIcon(painterResource(Res.drawable.ic_battery_saver)) },
+                    supportingContent = { Text(stringResource(battery.label)) },
+                ) { Text(stringResource(Res.string.settings_battery)) }
+            }
         }
 
         if (model.paired.isNotEmpty()) {
@@ -136,7 +160,9 @@ internal fun NetworkContent(component: NetworkComponent, modifier: Modifier = Mo
             }
         }
 
-        SettingsNote(painterResource(Res.drawable.ic_info), stringResource(Res.string.settings_pairing_note))
+        if (fastTransfer != null) {
+            SettingsNote(painterResource(Res.drawable.ic_info), stringResource(Res.string.settings_pairing_note))
+        }
     }
 
     val dialogSlot by component.dialogSlot.subscribeAsState()

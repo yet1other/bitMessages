@@ -41,7 +41,7 @@ class PreviewSettingsComponent(
             rows = listOf(
                 Row.Privacy(readReceipts = true, blocked = 1, verified = 2),
                 Row.Notifications(messages = true, groups = true, reactions = true, textOnLockScreen = false),
-                Row.Network(bluetoothOn = !bluetoothOff, fastTransfer = true, paired = 2),
+                Row.Network(bluetoothOn = !bluetoothOff, background = true, fastTransfer = true, paired = 2),
                 Row.ChatsAndMedia(
                     groupHistory = ChatsAndMediaComponent.GroupHistory.SevenDays,
                     outboxPeriod = ChatsAndMediaComponent.OutboxPeriod.Hours72,
