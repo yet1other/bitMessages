@@ -199,7 +199,7 @@
     <string name="settings_photo_take">Сделать фото</string>
     <string name="settings_photo_gallery">Выбрать из галереи</string>
     <string name="settings_photo_remove">Удалить фото</string>
-    <string name="settings_photo_note">Его видят ваши собеседники. Заблокированные его не получают.</string>
+    <string name="settings_photo_note">Его видят люди рядом, в том числе заблокированные.</string>
     <string name="settings_crop_title">Переместите и масштабируйте</string>
     <string name="settings_crop_area_label">Кадрирование фото. Перетащите, чтобы сдвинуть, сведите пальцы, чтобы изменить масштаб.</string>
     <string name="settings_crop_zoom">Масштаб</string>

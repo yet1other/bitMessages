@@ -156,6 +156,5 @@
 - 2026-12-26: a list whose rows leave on a tap (blocked people) ignores taps for 500 ms, or the second tap of two hits the next row. Reaction chips take `onReactionClick = null` where a tap does nothing: no button, no "Double tap" text.
 
 ## Open items
-- 2026-12-26: Open: `settings_photo_note` ("Blocked peers never get it") is not true under ADR-060. The sheet has only a preview; change the text before it is real.
 - 2026-12-22: Open (groups, review W0b no. 5): the chat leaves the composition under the member list, so GroupContent's LaunchedEffect(newest?.key) runs again on return and scrolls to the bottom when the newest message is yours. Fix before groups are reachable.
 - 2026-12-04: Open: architecture tests (Konsist) for the component-tree rules in .claude/agents/app-engineer.md. Needs a lead decision to add the dependency.
