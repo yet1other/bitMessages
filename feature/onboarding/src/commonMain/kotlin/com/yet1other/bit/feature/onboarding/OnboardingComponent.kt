@@ -48,7 +48,6 @@ interface OnboardingComponent {
         /** The chosen avatar, or the one made from the key; null until the keys exist. */
         val avatar: Avatar?,
         val fingerprint: String,
-        val qrText: String,
         /** Waiting for the system prompt or the vault. */
         val busy: Boolean,
     )
