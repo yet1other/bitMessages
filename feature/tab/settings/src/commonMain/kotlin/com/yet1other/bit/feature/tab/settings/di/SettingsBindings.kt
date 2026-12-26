@@ -16,6 +16,8 @@ import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.DefaultChatsAndMediaComponentFactory
 import com.yet1other.bit.feature.tab.settings.page.licenses.DefaultLicensesComponentFactory
 import com.yet1other.bit.feature.tab.settings.page.licenses.LicensesComponent
+import com.yet1other.bit.feature.tab.settings.page.network.DefaultNetworkComponentFactory
+import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent
 import com.yet1other.bit.feature.tab.settings.page.notifications.DefaultNotificationsComponentFactory
 import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.DefaultPrivacyComponentFactory
@@ -48,6 +50,9 @@ abstract class SettingsBindings {
     @Binds
     internal abstract val DefaultNotificationsComponentFactory.bindNotificationsComponentFactory:
         NotificationsComponent.Factory
+
+    @Binds
+    internal abstract val DefaultNetworkComponentFactory.bindNetworkComponentFactory: NetworkComponent.Factory
 
     @Binds
     internal abstract val DefaultChatsAndMediaComponentFactory.bindChatsAndMediaComponentFactory:

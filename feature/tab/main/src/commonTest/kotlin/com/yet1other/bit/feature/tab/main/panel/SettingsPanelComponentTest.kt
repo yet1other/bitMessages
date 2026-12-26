@@ -6,17 +6,19 @@ import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.essenty.lifecycle.resume
 import com.yet1other.bit.feature.tab.main.panel.settings.DefaultSettingsPanelComponentFactory
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent
+import com.yet1other.bit.feature.tab.settings.list.PreviewSettingsComponent
+import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
 import com.yet1other.bit.feature.tab.settings.page.about.PreviewAboutComponent
 import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
 import com.yet1other.bit.feature.tab.settings.page.appearance.PreviewAppearanceComponent
 import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
 import com.yet1other.bit.feature.tab.settings.page.backgrounds.PreviewChatBackgroundsComponent
-import com.yet1other.bit.feature.tab.settings.list.PreviewSettingsComponent
-import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.PreviewChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.licenses.PreviewLicensesComponent
+import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent
+import com.yet1other.bit.feature.tab.settings.page.network.PreviewNetworkComponent
 import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.notifications.PreviewNotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.PreviewPrivacyComponent
@@ -35,6 +37,7 @@ class SettingsPanelComponentTest {
     private var licensesBack: (() -> Unit)? = null
     private var privacyOutput: ((PrivacyComponent.Output) -> Unit)? = null
     private var notificationsOutput: ((NotificationsComponent.Output) -> Unit)? = null
+    private var networkOutput: ((NetworkComponent.Output) -> Unit)? = null
     private var chatsAndMediaOutput: ((ChatsAndMediaComponent.Output) -> Unit)? = null
     private var appearanceOutput: ((AppearanceComponent.Output) -> Unit)? = null
     private var backgroundsOutput: ((ChatBackgroundsComponent.Output) -> Unit)? = null
@@ -45,6 +48,7 @@ class SettingsPanelComponentTest {
             settings = { _, onOutput -> settingsOutput = onOutput; PreviewSettingsComponent() },
             privacy = { _, onOutput -> privacyOutput = onOutput; PreviewPrivacyComponent() },
             notifications = { _, onOutput -> notificationsOutput = onOutput; PreviewNotificationsComponent() },
+            network = { _, onOutput -> networkOutput = onOutput; PreviewNetworkComponent() },
             chatsAndMedia = { _, onOutput -> chatsAndMediaOutput = onOutput; PreviewChatsAndMediaComponent() },
             appearance = { _, onOutput -> appearanceOutput = onOutput; PreviewAppearanceComponent() },
             about = { _, onOutput -> aboutOutput = onOutput; PreviewAboutComponent() },
@@ -111,6 +115,19 @@ class SettingsPanelComponentTest {
         assertEquals(SettingsComponent.Page.Notifications, details.page)
 
         notificationsOutput!!(NotificationsComponent.Output.Back)
+        assertNull(panel.panels.value.details)
+    }
+
+    @Test
+    fun networkOpensAsTheDetailsAndItsBackClosesIt() {
+        val panel = panel()
+        settingsOutput!!(SettingsComponent.Output.OpenPage(SettingsComponent.Page.Network))
+
+        val details = panel.panels.value.details?.instance
+        assertIs<SettingsPanelComponent.Details.Network>(details)
+        assertEquals(SettingsComponent.Page.Network, details.page)
+
+        networkOutput!!(NetworkComponent.Output.Back)
         assertNull(panel.panels.value.details)
     }
 

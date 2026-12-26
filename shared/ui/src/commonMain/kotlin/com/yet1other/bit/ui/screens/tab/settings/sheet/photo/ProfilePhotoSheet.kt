@@ -43,7 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The "Profile photo" sheet from the avatar on the identity card: Take photo (with a camera), Choose from gallery,
- * Remove photo (when there is one) and "Peers you chat with see it. Blocked peers never get it."
+ * Remove photo (when there is one) and "People near you see it, also those you blocked."
  * [onDismissRequest]: the parent's sheet slot closes it (the component has no dismiss of its own).
  */
 @Composable

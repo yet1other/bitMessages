@@ -1,11 +1,12 @@
 package com.yet1other.bit
 
-import com.yet1other.bit.common.state.SystemClocks
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.backhandler.BackDispatcher
 import com.arkivanov.essenty.lifecycle.Lifecycle
 import com.arkivanov.essenty.statekeeper.SerializableContainer
 import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
+import com.yet1other.bit.background.ScreenPresence
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.database.driver.nativeDatabaseDriverFactory
 import com.yet1other.bit.database.driver.nativeDatabaseVersionCheck
 import com.yet1other.bit.di.AppGraph
@@ -22,16 +23,18 @@ import com.yet1other.bit.vault.nativeSecretStore
 import com.yet1other.bit.wipe.AppWipeSteps
 import com.yet1other.bit.wipe.AudioSwitch
 import com.yet1other.bit.wipe.DatabaseSwitch
-import com.yet1other.bit.wipe.FileSwitch
-import com.yet1other.bit.wipe.SavedKeep
 import com.yet1other.bit.wipe.DefaultWipeService
+import com.yet1other.bit.wipe.FileSwitch
+import com.yet1other.bit.wipe.MeshSwitch
 import com.yet1other.bit.wipe.NativePlatformWipe
 import com.yet1other.bit.wipe.RadioSwitch
+import com.yet1other.bit.wipe.SavedKeep
 import com.yet1other.bit.wipe.fileWipeMarker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import platform.Foundation.NSCoder
 
 /**
@@ -53,15 +56,17 @@ import platform.Foundation.NSCoder
  *
  * After a wipe the app does not quit (Apple forbids it, and App Review rejects apps that do): the radio of the old
  * graph is switched off and its database sealed before the files go, a new graph is built over the same secret store,
- * and [launch] shows a new root on C1. The old graph's mesh runtime and repositories stay in memory until the
- * process ends, cut off from the radio and from every database file, the new `app.db` included: a call they make
- * ends with a cancellation (review of PR 13, finding 1). Interim until `MeshRuntime.stop()` exists.
+ * and [launch] shows a new root on C1. The old graph's mesh is stopped, so
+ * its session keys are zeroed; its repositories stay in memory until the process ends, cut off from the radio and from
+ * every database file, the new `app.db` included: a call they make ends with a cancellation (review of PR 13, finding 1).
  */
 class AppRoot(
     private val lifecycle: Lifecycle,
     radio: () -> BleRadio,
     private val bluetooth: () -> BluetoothAccess,
     private val notifications: () -> NotificationAccess,
+    /** The app is on screen, for the life of the process: the graph that a wipe makes takes the same. */
+    private val inFront: StateFlow<Boolean>,
     private val graphStarted: (AppGraph) -> Unit,
 ) {
 
@@ -72,9 +77,10 @@ class AppRoot(
     private val keep = SavedKeep(secrets, CoroutineScope(SupervisorJob() + Dispatchers.Default), wipePending = marker::exists)
     private val audio = AudioSwitch()
     private val files = FileSwitch(NativeFileDisk())
+    private val mesh = MeshSwitch(CoroutineScope(SupervisorJob() + Dispatchers.Default))
     private val wipe = DefaultWipeService(
         marker = marker,
-        steps = AppWipeSteps(secrets, radios, databases, keep, NativePlatformWipe(), audio, files),
+        steps = AppWipeSteps(secrets, radios, databases, keep, NativePlatformWipe(), audio, files, mesh),
         scope = MainScope(),
         clock = SystemClocks.monotonic,
         afterWipe = ::reset,
@@ -148,6 +154,7 @@ class AppRoot(
         radio = radios.current(),
         bluetooth = bluetooth(),
         notifications = notifications(),
+        presence = ScreenPresence(inFront),
         database = databases.current(nativeDatabaseDriverFactory()),
         secrets = secrets,
         wipe = wipe,
@@ -155,6 +162,7 @@ class AppRoot(
         keep.attach(it.savedRestore)
         audio.attach(it.audioShutdown)
         files.attach(it.fileStore)
+        mesh.attach(it.meshRuntime)
     }
 
     /**

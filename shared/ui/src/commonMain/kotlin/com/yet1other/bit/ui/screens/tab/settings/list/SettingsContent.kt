@@ -49,6 +49,7 @@ import com.yet1other.bit.domain.settings.LiveHistory
 import com.yet1other.bit.domain.settings.ThemeMode
 import com.yet1other.bit.feature.tab.settings.list.PreviewSettingsComponent
 import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
+import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Row as SettingsRow
 import com.yet1other.bit.resources.AppTheme
 import com.yet1other.bit.resources.AppTokens
 import com.yet1other.bit.resources.Res
@@ -79,9 +80,11 @@ import com.yet1other.bit.resources.settings_live_short_clear
 import com.yet1other.bit.resources.settings_live_short_day
 import com.yet1other.bit.resources.settings_my_qr
 import com.yet1other.bit.resources.settings_network
+import com.yet1other.bit.resources.settings_network_summary_background
 import com.yet1other.bit.resources.settings_network_summary_both
 import com.yet1other.bit.resources.settings_network_summary_mesh
 import com.yet1other.bit.resources.settings_network_summary_off
+import com.yet1other.bit.resources.settings_network_summary_open
 import com.yet1other.bit.resources.settings_network_warning_label
 import com.yet1other.bit.resources.settings_no_recovery
 import com.yet1other.bit.resources.settings_notif_summary_groups
@@ -122,7 +125,6 @@ import com.yet1other.bit.ui.screens.tab.settings.dialog.qr.MyQrCodeDialog
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Row as SettingsRow
 
 /**
  * C10 Settings list (Settings.dc.html): the identity card, the "only on this phone" note, the rows the Model holds
@@ -470,7 +472,7 @@ private val SettingsRow.page: SettingsComponent.Page?
         is SettingsRow.ChatsAndMedia -> SettingsComponent.Page.ChatsAndMedia
         is SettingsRow.Appearance -> SettingsComponent.Page.Appearance
         is SettingsRow.About -> SettingsComponent.Page.About
-        is SettingsRow.Network -> null
+        is SettingsRow.Network -> SettingsComponent.Page.Network
     }
 
 /** "History 7 days · Outbox 72 h"; while neither exists, the Live area history alone. */
@@ -515,11 +517,15 @@ private fun notificationsSummary(row: SettingsRow.Notifications): String {
     return if (lock == null) kinds else kinds + Separator + lock
 }
 
-/** "Bluetooth mesh and fast transfer on · 2 paired" (Bluetooth on). */
+/** "Bluetooth mesh and fast transfer on · 2 paired" (Bluetooth on); while there is no fast transfer, work in the background. */
 @Composable
 private fun networkSummary(row: SettingsRow.Network): String {
     val state = stringResource(
-        if (row.fastTransfer) Res.string.settings_network_summary_both else Res.string.settings_network_summary_mesh,
+        when (row.fastTransfer) {
+            true -> Res.string.settings_network_summary_both
+            false -> Res.string.settings_network_summary_mesh
+            null -> if (row.background) Res.string.settings_network_summary_background else Res.string.settings_network_summary_open
+        },
     )
     return if (row.paired > 0) {
         state + Separator + pluralStringResource(Res.plurals.settings_paired_short, row.paired, row.paired)

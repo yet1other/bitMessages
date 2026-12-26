@@ -33,7 +33,8 @@
         <item quantity="many">Ждём %1$d участников</item>
         <item quantity="other">Ждём %1$d участника</item>
     </plurals>
-    <string name="outbox_reason_time_limit">Не отправлено: время ожидания в Исходящих истекло</string>
+    <!-- No reason: the time limit and a block of the peer end a message the same way. -->
+    <string name="outbox_reason_failed">Не доставлено</string>
     <plurals name="outbox_reason_not_delivered">
         <item quantity="one">Не доставлено %1$d участнику</item>
         <item quantity="few">Не доставлено %1$d участникам</item>
@@ -48,15 +49,8 @@
         <item quantity="many">Срок истекает через %1$d часов</item>
         <item quantity="other">Срок истекает через %1$d часа</item>
     </plurals>
-    <string name="outbox_not_delivered_after">Не доставлено за %1$d ч</string>
-    <plurals name="outbox_not_delivered_after_label">
-        <item quantity="one">Не доставлено за %1$d час</item>
-        <item quantity="few">Не доставлено за %1$d часа</item>
-        <item quantity="many">Не доставлено за %1$d часов</item>
-        <item quantity="other">Не доставлено за %1$d часа</item>
-    </plurals>
     <string name="outbox_partly_delivered">Доставлено %1$d из %2$d. Время ожидания в Исходящих истекло</string>
-    <!-- In place of "Not delivered after 72 h", 30 days after it was written. -->
+    <!-- Under "Not delivered", 30 days after it was written. -->
     <string name="outbox_too_old">Прошло больше 30 дней, снова не отправить</string>
 
     <string name="outbox_cancel">Отменить</string>
@@ -74,8 +68,8 @@
         <item quantity="other">Отправить снова %1$d участника группы %2$s, которые его не получили</item>
     </plurals>
 
-    <string name="outbox_card_label">Сообщение для %1$s: %2$s. %3$s. %4$s</string>
-    <string name="outbox_card_group_label">Сообщение группе %1$s: %2$s. %3$s. %4$s</string>
+    <string name="outbox_card_label">Сообщение для %1$s: %2$s. %3$s</string>
+    <string name="outbox_card_group_label">Сообщение группе %1$s: %2$s. %3$s</string>
     <string name="outbox_delete_failed">Сообщение не удалено. Попробуйте ещё раз.</string>
     <string name="outbox_send_again_failed">Сообщение не отправлено снова. Попробуйте ещё раз.</string>
     <string name="outbox_send_again_too_old">Прошло больше 30 дней, отправить снова уже нельзя.</string>

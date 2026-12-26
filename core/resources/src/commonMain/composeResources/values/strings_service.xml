@@ -2,6 +2,8 @@
     <!-- The ongoing notification of the Android foreground service (MeshService), and its channel. -->
     <string name="service_mesh_channel">Bluetooth mesh</string>
     <string name="service_mesh_title">Bluetooth mesh is on</string>
+    <!-- Its one action: the mesh then runs only while the app is open. -->
+    <string name="service_mesh_turn_off">Turn off in background</string>
 
     <!-- A new message in a private chat: the channel, and what stands in place of the text while it may not show. -->
     <string name="notification_messages_channel">Messages</string>

@@ -11,6 +11,7 @@ import android.os.IBinder
 import com.yet1other.bit.resources.Res
 import com.yet1other.bit.resources.service_mesh_channel
 import com.yet1other.bit.resources.service_mesh_title
+import com.yet1other.bit.resources.service_mesh_turn_off
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 
@@ -18,7 +19,7 @@ import org.jetbrains.compose.resources.getString
  * Keeps the process running in the background while the mesh is on (architecture §7.3), with an ongoing
  * notification. It owns neither the mesh nor the graph; [MeshServiceHost] decides when it runs. Sticky: after a kill
  * the system starts it again with no intent, and it stays only if the mesh can run (see [MeshServiceHost.onStartCommand]).
- * The notification says only that the mesh is on: no names, messages, peers or counts. Without POST_NOTIFICATIONS the
+ * The notification says only that the mesh is on: no names, messages, peers or counts. "Turn off in background" is its one action. Without POST_NOTIFICATIONS the
  * service runs and the system hides the notification.
  */
 internal class MeshService : Service() {
@@ -38,9 +39,14 @@ internal class MeshService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** With or without the action, after the setting changed. */
+    fun showAgain() = getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+
     private fun notification(): Notification {
-        // Blocking: startForeground has a time limit, and this reads two strings of the app's own assets.
-        val (channelName, title) = runBlocking { getString(Res.string.service_mesh_channel) to getString(Res.string.service_mesh_title) }
+        // Blocking: startForeground has a time limit, and this reads a few strings of the app's own assets.
+        val (channelName, title, turnOff) = runBlocking {
+            Triple(getString(Res.string.service_mesh_channel), getString(Res.string.service_mesh_title), getString(Res.string.service_mesh_turn_off))
+        }
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_LOW))
         // The launcher's intent: brings the running task back instead of a second activity.
@@ -55,7 +61,14 @@ internal class MeshService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setShowWhen(false)
+            .apply { if (host.canTurnOffInBackground) addAction(turnOffAction(turnOff)) }
             .build()
+    }
+
+    /** Works on a locked phone: it only makes this phone quieter. */
+    private fun turnOffAction(label: String): Notification.Action {
+        val tap = PendingIntent.getBroadcast(this, 0, Intent(this, MeshBackgroundReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(null, label, tap).build()
     }
 
     private companion object {

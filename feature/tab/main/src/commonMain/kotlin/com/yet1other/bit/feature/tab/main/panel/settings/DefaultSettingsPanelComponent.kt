@@ -10,13 +10,14 @@ import com.arkivanov.decompose.router.panels.setMode
 import com.arkivanov.decompose.value.Value
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Details
 import com.yet1other.bit.feature.tab.main.panel.settings.SettingsPanelComponent.Extra
+import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
+import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Page
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
 import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
 import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
-import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
-import com.yet1other.bit.feature.tab.settings.list.SettingsComponent.Page
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.licenses.LicensesComponent
+import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent
 import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
 import dev.zacsweers.metro.Inject
@@ -28,6 +29,7 @@ internal class DefaultSettingsPanelComponent(
     private val settings: SettingsComponent.Factory,
     private val privacy: PrivacyComponent.Factory,
     private val notifications: NotificationsComponent.Factory,
+    private val network: NetworkComponent.Factory,
     private val chatsAndMedia: ChatsAndMediaComponent.Factory,
     private val appearance: AppearanceComponent.Factory,
     private val about: AboutComponent.Factory,
@@ -53,6 +55,13 @@ internal class DefaultSettingsPanelComponent(
                         notifications(context) { output ->
                             when (output) {
                                 NotificationsComponent.Output.Back -> onBackClicked()
+                            }
+                        },
+                    )
+                    Page.Network -> Details.Network(
+                        network(context) { output ->
+                            when (output) {
+                                NetworkComponent.Output.Back -> onBackClicked()
                             }
                         },
                     )
@@ -133,6 +142,7 @@ internal class DefaultSettingsPanelComponentFactory(
     private val settings: SettingsComponent.Factory,
     private val privacy: PrivacyComponent.Factory,
     private val notifications: NotificationsComponent.Factory,
+    private val network: NetworkComponent.Factory,
     private val chatsAndMedia: ChatsAndMediaComponent.Factory,
     private val appearance: AppearanceComponent.Factory,
     private val about: AboutComponent.Factory,
@@ -144,7 +154,7 @@ internal class DefaultSettingsPanelComponentFactory(
         onOutput: (SettingsPanelComponent.Output) -> Unit,
     ): SettingsPanelComponent =
         DefaultSettingsPanelComponent(
-            componentContext, settings, privacy, notifications, chatsAndMedia, appearance, about, licenses, backgrounds,
-            onOutput,
+            componentContext, settings, privacy, notifications, network, chatsAndMedia, appearance, about, licenses,
+            backgrounds, onOutput,
         )
 }

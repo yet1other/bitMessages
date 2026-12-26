@@ -2,12 +2,14 @@ package com.yet1other.bit.di
 
 import com.yet1other.bit.database.driver.DatabaseDriverFactory
 import com.yet1other.bit.domain.audio.VoiceDrafts
+import com.yet1other.bit.domain.device.AppPresence
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.domain.device.NotificationAccess
 import com.yet1other.bit.domain.settings.AppVersion
+import com.yet1other.bit.domain.wipe.WipeService
 import com.yet1other.bit.feature.chat.photos.PhotoCopies
 import com.yet1other.bit.feature.chat.viewer.PhotoExport
-import com.yet1other.bit.domain.wipe.WipeService
+import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.vault.SecretStore
 import dev.zacsweers.metro.AppScope
@@ -34,12 +36,17 @@ internal interface NativeAppGraph : AppGraph {
     fun appVersion(): AppVersion =
         AppVersion(NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "")
 
+    /** Not yet (ADR-059). */
+    @Provides
+    fun backgroundWork(): BackgroundWork = BackgroundWork(chosenByUser = false)
+
     @DependencyGraph.Factory
     fun interface Factory {
         fun create(
             @Provides radio: BleRadio,
             @Provides bluetooth: BluetoothAccess,
             @Provides notifications: NotificationAccess,
+            @Provides presence: AppPresence,
             @Provides database: DatabaseDriverFactory,
             @Provides secrets: SecretStore,
             @Provides wipe: WipeService,
@@ -48,7 +55,7 @@ internal interface NativeAppGraph : AppGraph {
 }
 
 /**
- * [radio], [bluetooth] and [notifications] are platform parts (CoreBluetooth and UserNotifications on iOS). [radio],
+ * [radio], [bluetooth] and [notifications] are platform parts (CoreBluetooth and UserNotifications on iOS), [presence] comes from the life cycle of the app. [radio],
  * [database], [secrets] and [wipe] come from [AppRoot]: after an emergency wipe it builds a new graph over the same
  * store, a new radio generation and a new database gate.
  */
@@ -56,11 +63,12 @@ internal fun createNativeAppGraph(
     radio: BleRadio,
     bluetooth: BluetoothAccess,
     notifications: NotificationAccess,
+    presence: AppPresence,
     database: DatabaseDriverFactory,
     secrets: SecretStore,
     wipe: WipeService,
 ): AppGraph =
-    createGraphFactory<NativeAppGraph.Factory>().create(radio, bluetooth, notifications, database, secrets, wipe)
+    createGraphFactory<NativeAppGraph.Factory>().create(radio, bluetooth, notifications, presence, database, secrets, wipe)
         .also {
             it.voiceDrafts.clean()
             it.photoCopies.clean()

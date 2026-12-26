@@ -1,21 +1,18 @@
 package com.yet1other.bit.di
 
-import com.yet1other.bit.domain.chat.ChatMessage
-import com.yet1other.bit.domain.chat.HistoryPlace
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
+import com.yet1other.bit.audio.di.AndroidAudioBindings
+import com.yet1other.bit.background.ScreenPresence
 import com.yet1other.bit.database.AppDatabase
 import com.yet1other.bit.database.driver.DatabaseDriverFactory
 import com.yet1other.bit.database.driver.DriverResult
-import com.yet1other.bit.feature.root.RootComponent
-import com.yet1other.bit.feature.chat.di.AndroidChatBindings
-import com.yet1other.bit.media.di.AndroidFileBindings
-import com.yet1other.bit.media.di.AndroidMediaBindings
-import com.yet1other.bit.media.di.MediaBindings
-import com.yet1other.bit.media.file.FileDisk
+import com.yet1other.bit.domain.chat.ChatMessage
+import com.yet1other.bit.domain.chat.HistoryPlace
+import com.yet1other.bit.domain.device.AppPresence
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.device.NotificationAccess
@@ -24,22 +21,28 @@ import com.yet1other.bit.domain.identity.IdentityState
 import com.yet1other.bit.domain.settings.AppVersion
 import com.yet1other.bit.domain.wipe.WipeService
 import com.yet1other.bit.domain.wipe.WipeState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filter
+import com.yet1other.bit.feature.chat.di.AndroidChatBindings
+import com.yet1other.bit.feature.root.RootComponent
+import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
+import com.yet1other.bit.media.di.AndroidFileBindings
+import com.yet1other.bit.media.di.AndroidMediaBindings
+import com.yet1other.bit.media.di.MediaBindings
+import com.yet1other.bit.media.file.FileDisk
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.radio.RadioDeviceRef
 import com.yet1other.bit.transport.radio.RadioEvent
 import com.yet1other.bit.transport.radio.WriteResult
 import com.yet1other.bit.vault.SecretStore
 import dev.zacsweers.metro.AppScope
-import com.yet1other.bit.audio.di.AndroidAudioBindings
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -64,6 +67,12 @@ private object SilentRadio : BleRadio {
 /** The real graph with every module's contributions, over in-memory platform parts. */
 @DependencyGraph(AppScope::class, excludes = [AndroidAudioBindings::class, AndroidChatBindings::class, AndroidMediaBindings::class, AndroidFileBindings::class, MediaBindings::class])
 internal interface TestAppGraph : AppGraph, HostAudio, HostPhotos {
+    @Provides
+    fun presence(): AppPresence = ScreenPresence(MutableStateFlow(true))
+
+    @Provides
+    fun backgroundWork(): BackgroundWork = BackgroundWork(chosenByUser = true)
+
     @Provides
     fun databaseDriverFactory(): DatabaseDriverFactory = DatabaseDriverFactory {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { AppDatabase.Schema.synchronous().create(it) }

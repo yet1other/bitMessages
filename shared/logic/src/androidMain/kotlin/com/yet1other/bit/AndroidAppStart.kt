@@ -1,6 +1,7 @@
 package com.yet1other.bit
 
 import android.content.Context
+import com.yet1other.bit.background.ScreenPresence
 import com.yet1other.bit.database.driver.androidDatabaseDriverFactory
 import com.yet1other.bit.database.driver.androidDatabaseVersionCheck
 import com.yet1other.bit.di.createAndroidAppGraph
@@ -17,7 +18,7 @@ import com.yet1other.bit.wipe.AndroidWipe
  * After a wipe [restartApp] starts the process again on C1; [stopMeshService] stops the foreground service at the
  * start of a wipe.
  *
- * [radioState] reaches the radio only when there is a graph, and before it is built: the graph starts the mesh.
+ * [radioState] reaches the radio only when there is a graph, and before it is built: the graph starts the mesh. It also tells the graph whether the app is on screen.
  */
 fun startAndroidApp(
     context: Context,
@@ -34,6 +35,7 @@ fun startAndroidApp(
             context = context,
             bluetooth = bluetooth(),
             notifications = notifications(),
+            presence = ScreenPresence(radioState.inFront),
             radio = wipe.radio.current(),
             database = wipe.database.current(androidDatabaseDriverFactory(context)),
             secrets = wipe.secrets,

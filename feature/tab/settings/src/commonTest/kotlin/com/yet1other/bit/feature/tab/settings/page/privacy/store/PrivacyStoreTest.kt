@@ -57,6 +57,10 @@ class PrivacyStoreTest {
         override suspend fun setMeshOn(on: Boolean) {
             meshOn.value = on
         }
+        override val backgroundMesh = MutableStateFlow(true)
+        override suspend fun setBackgroundMesh(on: Boolean) {
+            backgroundMesh.value = on
+        }
         override val about = AboutInfo(version = "1.0", protocolVersion = 1)
     }
 

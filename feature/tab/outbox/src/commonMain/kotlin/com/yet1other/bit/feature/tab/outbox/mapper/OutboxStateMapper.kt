@@ -42,7 +42,7 @@ private fun OutboxItem.toCard(recipient: Peer?, now: Instant): OutboxComponent.I
         progress = null,
         timeLeft = when {
             !failed -> TimeLeft.FailsIn(hoursUntil(expiresAt, now))
-            canSendAgain(sentAt, now) -> TimeLeft.NotDeliveredAfter(OutboxTimeLimit.inWholeHours.toInt())
+            canSendAgain(sentAt, now) -> null
             else -> TimeLeft.TooOldToSendAgain
         },
         failed = failed,
@@ -55,7 +55,7 @@ private fun OutboxItem.toCard(recipient: Peer?, now: Instant): OutboxComponent.I
  * so no Established session over a Ready link): out of range. Queued while nearby: in range, not sent yet.
  */
 private fun OutboxItem.reason(): Reason = when {
-    status == DeliveryStatus.Failed -> Reason.TimeLimitEnded
+    status == DeliveryStatus.Failed -> Reason.NotDelivered
     status == DeliveryStatus.Sending -> Reason.Sending
     status == DeliveryStatus.Sent -> Reason.WaitingForRecipient
     !nearby -> Reason.PeerOutOfRange(since = null)

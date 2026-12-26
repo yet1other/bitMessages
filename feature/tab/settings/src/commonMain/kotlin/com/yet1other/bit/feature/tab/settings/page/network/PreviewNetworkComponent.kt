@@ -10,6 +10,8 @@ import com.yet1other.bit.feature.tab.settings.dialog.confirm.PreviewConfirmCompo
 import com.yet1other.bit.feature.tab.settings.page.PeerItem
 import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent.BatteryMode
 import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent.Dialog
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.LocalDate
 
 /**
@@ -28,6 +30,7 @@ class PreviewNetworkComponent(
     private val state = MutableValue(
         NetworkComponent.Model(
             bluetoothMesh = bluetoothMesh,
+            background = true,
             fastTransfer = true,
             battery = BatteryMode.Balanced,
             paired = listOf(sam, PeerItem(ChatId(1), "Mariam Beridze", "M", 0, LocalDate(2026, 11, 3))),
@@ -35,19 +38,25 @@ class PreviewNetworkComponent(
     )
     override val model: Value<NetworkComponent.Model> = state
 
+    override val notSaved: Flow<Unit> = emptyFlow()
+
     private val dialogs = MutableValue(dialog?.let(::slot) ?: ChildSlot<Any, Dialog>())
     override val dialogSlot: Value<ChildSlot<*, Dialog>> = dialogs
 
     override fun onBluetoothMeshToggled() {
-        if (state.value.bluetoothMesh) {
+        if (state.value.bluetoothMesh == true) {
             dialogs.value = slot(DialogKind.MeshOff)
         } else {
             state.value = state.value.copy(bluetoothMesh = true)
         }
     }
 
+    override fun onBackgroundToggled() {
+        state.value = state.value.copy(background = !state.value.background)
+    }
+
     override fun onFastTransferToggled() {
-        state.value = state.value.copy(fastTransfer = !state.value.fastTransfer)
+        state.value = state.value.copy(fastTransfer = state.value.fastTransfer?.not())
     }
 
     override fun onBatteryModeClicked() {
@@ -69,7 +78,7 @@ class PreviewNetworkComponent(
             DialogKind.MeshOff -> Dialog.MeshOff(PreviewConfirmComponent())
             DialogKind.Unpair -> Dialog.Unpair(sam, PreviewConfirmComponent())
             DialogKind.Battery ->
-                Dialog.BatteryChoice(PreviewChoiceComponent(BatteryMode.entries, state.value.battery))
+                Dialog.BatteryChoice(PreviewChoiceComponent(BatteryMode.entries, BatteryMode.Balanced))
         }
         return ChildSlot(Child.Created(configuration = kind, instance = dialog))
     }

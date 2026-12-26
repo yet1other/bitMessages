@@ -39,7 +39,8 @@ internal class MessageActionReceiver : BroadcastReceiver() {
                         else -> done()
                     }
                 },
-                // In a process that starts for this, the mesh has to take the reply or the receipt out. Runs already: changes nothing.
+                // In a process that starts for this, the mesh has to take the reply or the receipt out. Runs already: changes
+                // nothing. Work in the background is off: nothing starts, and they go when the app is opened.
                 { done -> app.meshService.startFromSystem(done) },
             ),
         )

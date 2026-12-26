@@ -75,11 +75,10 @@ import com.yet1other.bit.resources.outbox_fails_in_label
 import com.yet1other.bit.resources.outbox_line_android
 import com.yet1other.bit.resources.outbox_line_empty
 import com.yet1other.bit.resources.outbox_line_ios
-import com.yet1other.bit.resources.outbox_not_delivered_after
-import com.yet1other.bit.resources.outbox_not_delivered_after_label
 import com.yet1other.bit.resources.outbox_nothing
 import com.yet1other.bit.resources.outbox_partly_delivered
 import com.yet1other.bit.resources.outbox_reason_delivered
+import com.yet1other.bit.resources.outbox_reason_failed
 import com.yet1other.bit.resources.outbox_reason_in_range_not_sent
 import com.yet1other.bit.resources.outbox_reason_no_peers
 import com.yet1other.bit.resources.outbox_reason_not_delivered
@@ -87,7 +86,6 @@ import com.yet1other.bit.resources.outbox_reason_out_of_range
 import com.yet1other.bit.resources.outbox_reason_out_of_range_now
 import com.yet1other.bit.resources.outbox_reason_photo
 import com.yet1other.bit.resources.outbox_reason_sending
-import com.yet1other.bit.resources.outbox_reason_time_limit
 import com.yet1other.bit.resources.outbox_reason_waiting_members
 import com.yet1other.bit.resources.outbox_reason_waiting_recipient
 import com.yet1other.bit.resources.outbox_retry
@@ -108,12 +106,12 @@ import com.yet1other.bit.ui.common.EmptyState
 import com.yet1other.bit.ui.common.LocalFloatingBarInsets
 import com.yet1other.bit.ui.common.PeerAvatar
 import com.yet1other.bit.ui.common.PeerNameLine
+import com.yet1other.bit.ui.common.fileSpoken
+import com.yet1other.bit.ui.common.fileText
 import com.yet1other.bit.ui.common.isApplePlatform
 import com.yet1other.bit.ui.common.isLargeText
 import com.yet1other.bit.ui.common.peerNameSpoken
 import com.yet1other.bit.ui.common.peerNameText
-import com.yet1other.bit.ui.common.fileSpoken
-import com.yet1other.bit.ui.common.fileText
 import com.yet1other.bit.ui.common.photoSpoken
 import com.yet1other.bit.ui.common.photoText
 import com.yet1other.bit.ui.screens.tab.chats.component.rowAnimation
@@ -247,8 +245,7 @@ private fun OutboxCard(
         if (item.recipient is Recipient.Group) Res.string.outbox_card_group_label else Res.string.outbox_card_label,
         (item.recipient as? Recipient.Person)?.let { peerNameSpoken(it.name) } ?: name,
         item.preview.label(),
-        reasonText.trimEnd('.'),
-        timeLeft.label(),
+        listOfNotNull(reasonText.trimEnd('.'), timeLeft?.label()).joinToString(". "),
     )
     OutlinedCard(modifier = modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
         Column(
@@ -287,11 +284,13 @@ private fun OutboxCard(
                     if (progress != null) {
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     }
-                    InfoLine(
-                        icon = if (item.failed) Res.drawable.ic_schedule else Res.drawable.ic_outbox,
-                        text = timeLeft.text(),
-                        color = colors.onSurfaceVariant,
-                    )
+                    if (timeLeft != null) {
+                        InfoLine(
+                            icon = if (item.failed) Res.drawable.ic_schedule else Res.drawable.ic_outbox,
+                            text = timeLeft.text(),
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             CardButtons(item = item, name = name, onCancel = onCancel, onRetry = onRetry)
@@ -404,7 +403,7 @@ private fun OutboxComponent.Preview.label(): String = when (this) {
     is OutboxComponent.Preview.File -> fileSpoken(name, caption)
 }
 
-/** "Peer out of range since 13:05", "Delivered to 3 of 7", "Failed: the Outbox time limit ended"… */
+/** "Peer out of range since 13:05", "Delivered to 3 of 7", "Not delivered"… */
 @Composable
 private fun Reason.text(name: String): String = when (this) {
     is Reason.PeerOutOfRange ->
@@ -417,7 +416,7 @@ private fun Reason.text(name: String): String = when (this) {
     Reason.WaitsUntilNearby -> stringResource(Res.string.outbox_reason_photo, name)
     is Reason.DeliveredTo -> stringResource(Res.string.outbox_reason_delivered, delivered, members)
     is Reason.WaitingForMembers -> pluralStringResource(Res.plurals.outbox_reason_waiting_members, members, members)
-    Reason.TimeLimitEnded -> stringResource(Res.string.outbox_reason_time_limit)
+    Reason.NotDelivered -> stringResource(Res.string.outbox_reason_failed)
     is Reason.NotDeliveredTo -> pluralStringResource(Res.plurals.outbox_reason_not_delivered, members, members)
 }
 
@@ -433,14 +432,13 @@ private fun Reason.icon(): DrawableResource = when (this) {
     Reason.InRangeNotSent -> Res.drawable.ic_schedule
     is Reason.NoPeersNearby, Reason.WaitsUntilNearby -> Res.drawable.ic_radar
     is Reason.DeliveredTo, is Reason.WaitingForMembers -> Res.drawable.ic_group
-    Reason.TimeLimitEnded, is Reason.NotDeliveredTo -> Res.drawable.ic_error
+    Reason.NotDelivered, is Reason.NotDeliveredTo -> Res.drawable.ic_error
 }
 
-/** "Fails in 70 h", "Not delivered after 72 h", "Delivered to 3 of 7. The Outbox time limit ended". */
+/** "Fails in 70 h", "Too old to send again", "Delivered to 3 of 7. The Outbox time limit ended". */
 @Composable
 private fun TimeLeft.text(): String = when (this) {
     is TimeLeft.FailsIn -> stringResource(Res.string.outbox_fails_in, hours)
-    is TimeLeft.NotDeliveredAfter -> stringResource(Res.string.outbox_not_delivered_after, hours)
     TimeLeft.TooOldToSendAgain -> stringResource(Res.string.outbox_too_old)
     is TimeLeft.PartlyDelivered -> stringResource(Res.string.outbox_partly_delivered, delivered, members)
 }
@@ -449,7 +447,6 @@ private fun TimeLeft.text(): String = when (this) {
 @Composable
 private fun TimeLeft.label(): String = when (this) {
     is TimeLeft.FailsIn -> pluralStringResource(Res.plurals.outbox_fails_in_label, hours, hours)
-    is TimeLeft.NotDeliveredAfter -> pluralStringResource(Res.plurals.outbox_not_delivered_after_label, hours, hours)
     TimeLeft.TooOldToSendAgain -> stringResource(Res.string.outbox_too_old)
     is TimeLeft.PartlyDelivered -> stringResource(Res.string.outbox_partly_delivered, delivered, members)
 }

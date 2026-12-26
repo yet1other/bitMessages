@@ -18,10 +18,10 @@ import kotlinx.serialization.Serializable
  * phone" note, one group of rows ([Model.rows]) and Emergency wipe in a group of its own.
  *
  * A row is in [Model.rows] only when its page or dialog exists: the Default has Privacy and security (page: read
- * receipts and typing), Notifications (page: messages and the lock screen text), Chats and media (page: the Live area
+ * receipts and typing), Notifications (page: messages and the lock screen text), Network (page: work in the background;
+ * only where the user has that choice), Chats and media (page: the Live area
  * history), Appearance (page: theme, colour, chat background and text size) and About (page).
- * Network has a contract and a Preview page (page/network) and joins with its milestone; Emergency wipe opens C11
- * (feature:wipe, M9). [PreviewSettingsComponent] draws every row.
+ * Emergency wipe opens C11 (feature:wipe, M9). [PreviewSettingsComponent] draws every row.
  *
  * Dialogs live in [dialogSlot], the avatar picker in [sheetSlot]. A subpage ([Page]) leaves through
  * [Output.OpenPage]; the parent shows it over the list on a phone and beside it on a wide window.
@@ -64,7 +64,7 @@ interface SettingsComponent {
 
     /** The settings subpages that have a Default. */
     @Serializable
-    enum class Page { Privacy, Notifications, ChatsAndMedia, Appearance, About }
+    enum class Page { Privacy, Notifications, Network, ChatsAndMedia, Appearance, About }
 
     data class Model(
         val nickname: String,
@@ -99,8 +99,11 @@ interface SettingsComponent {
             val textOnLockScreen: Boolean?,
         ) : Row
 
-        /** "Bluetooth mesh and fast transfer on · 2 paired", or the warning "Bluetooth is off". */
-        data class Network(val bluetoothOn: Boolean, val fastTransfer: Boolean, val paired: Int) : Row
+        /**
+         * "Bluetooth mesh and fast transfer on · 2 paired", or the warning "Bluetooth is off". Until fast transfer exists
+         * (null) the line names [background]: "Works in the background".
+         */
+        data class Network(val bluetoothOn: Boolean, val background: Boolean, val fastTransfer: Boolean?, val paired: Int) : Row
 
         /**
          * "History 7 days · Outbox 72 h" once groups and the Outbox period exist; until then (null) the line names the

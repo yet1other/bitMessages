@@ -24,13 +24,14 @@ import com.yet1other.bit.feature.tab.settings.list.mapper.toModel
 import com.yet1other.bit.feature.tab.settings.list.mapper.toQrModel
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStore
 import com.yet1other.bit.feature.tab.settings.list.store.SettingsStoreFactory
+import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 /**
- * The identity card, Privacy and security, Notifications, Chats and media, Appearance and About. The rows the
+ * The identity card, Privacy and security, Notifications, Network, Chats and media, Appearance and About. The rows the
  * Model leaves out are never clicked, so their intents do nothing here.
  */
 internal class DefaultSettingsComponent(
@@ -39,6 +40,7 @@ internal class DefaultSettingsComponent(
     private val children: SettingsChildFactories,
     settings: SettingsRepository,
     notifications: NotificationAccess,
+    backgroundWork: BackgroundWork,
     private val onOutput: (Output) -> Unit,
 ) : SettingsComponent, ComponentContext by componentContext {
 
@@ -47,7 +49,7 @@ internal class DefaultSettingsComponent(
     private val sheetNavigation = SlotNavigation<SheetConfig>()
 
     override val model: Value<SettingsComponent.Model> =
-        store.asValue().map { it.toModel(settings.about, notifications.controlsLockScreenText) }
+        store.asValue().map { it.toModel(settings.about, notifications.controlsLockScreenText, backgroundWork.chosenByUser) }
 
     override val notSaved: Flow<Unit> = store.labels.map { label ->
         when (label) {
@@ -108,7 +110,7 @@ internal class DefaultSettingsComponent(
 
     override fun onNotificationsClicked() = onOutput(Output.OpenPage(Page.Notifications))
 
-    override fun onNetworkClicked() = Unit
+    override fun onNetworkClicked() = onOutput(Output.OpenPage(Page.Network))
 
     override fun onChatsAndMediaClicked() = onOutput(Output.OpenPage(Page.ChatsAndMedia))
 
@@ -151,7 +153,8 @@ internal class DefaultSettingsComponentFactory(
     private val children: SettingsChildFactories,
     private val settings: SettingsRepository,
     private val notifications: NotificationAccess,
+    private val backgroundWork: BackgroundWork,
 ) : SettingsComponent.Factory {
     override fun invoke(componentContext: ComponentContext, onOutput: (Output) -> Unit): SettingsComponent =
-        DefaultSettingsComponent(componentContext, storeFactory, children, settings, notifications, onOutput)
+        DefaultSettingsComponent(componentContext, storeFactory, children, settings, notifications, backgroundWork, onOutput)
 }

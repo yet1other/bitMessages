@@ -1,12 +1,5 @@
 package com.yet1other.bit.wipe
 
-import com.yet1other.bit.domain.chat.ChatDraftRepository
-import com.yet1other.bit.domain.chat.ChatMessage
-import com.yet1other.bit.domain.chat.ChatPlace
-import com.yet1other.bit.domain.chat.HistoryPlace
-import kotlinx.coroutines.flow.map
-import com.yet1other.bit.common.state.MonotonicClock
-import com.yet1other.bit.common.state.SystemClocks
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.arkivanov.decompose.DefaultComponentContext
@@ -15,6 +8,10 @@ import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.pause
 import com.arkivanov.essenty.lifecycle.resume
 import com.yet1other.bit.AppStart
+import com.yet1other.bit.audio.di.AndroidAudioBindings
+import com.yet1other.bit.background.ScreenPresence
+import com.yet1other.bit.common.state.MonotonicClock
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.database.AppDatabase
 import com.yet1other.bit.database.driver.DatabaseDriverFactory
 import com.yet1other.bit.database.driver.DatabaseVersionCheck
@@ -22,14 +19,16 @@ import com.yet1other.bit.database.driver.DriverResult
 import com.yet1other.bit.database.saved.SavedToKeep
 import com.yet1other.bit.database.saved.savedToKeep
 import com.yet1other.bit.di.AppGraph
+import com.yet1other.bit.di.HostAudio
+import com.yet1other.bit.di.HostPhotos
+import com.yet1other.bit.di.MemoryFileDisk
 import com.yet1other.bit.domain.audio.EncodedVoice
+import com.yet1other.bit.domain.chat.ChatDraftRepository
+import com.yet1other.bit.domain.chat.ChatMessage
+import com.yet1other.bit.domain.chat.ChatPlace
+import com.yet1other.bit.domain.chat.HistoryPlace
 import com.yet1other.bit.domain.chat.SendResult
-import com.yet1other.bit.feature.chat.di.AndroidChatBindings
-import com.yet1other.bit.media.di.AndroidFileBindings
-import com.yet1other.bit.media.di.AndroidMediaBindings
-import com.yet1other.bit.media.di.MediaBindings
-import com.yet1other.bit.media.file.FileDisk
-import com.yet1other.bit.media.file.StoredFile
+import com.yet1other.bit.domain.device.AppPresence
 import com.yet1other.bit.domain.device.BluetoothAccess
 import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.device.NotificationAccess
@@ -43,7 +42,14 @@ import com.yet1other.bit.domain.wipe.WipeService
 import com.yet1other.bit.domain.wipe.WipeState
 import com.yet1other.bit.domain.wipe.WipeStep
 import com.yet1other.bit.feature.chat.ChatComponent
+import com.yet1other.bit.feature.chat.di.AndroidChatBindings
+import com.yet1other.bit.feature.tab.settings.page.network.BackgroundWork
 import com.yet1other.bit.launchApp
+import com.yet1other.bit.media.di.AndroidFileBindings
+import com.yet1other.bit.media.di.AndroidMediaBindings
+import com.yet1other.bit.media.di.MediaBindings
+import com.yet1other.bit.media.file.FileDisk
+import com.yet1other.bit.media.file.StoredFile
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.radio.RadioDeviceRef
 import com.yet1other.bit.transport.radio.RadioEvent
@@ -52,10 +58,6 @@ import com.yet1other.bit.vault.DefaultKeyVault
 import com.yet1other.bit.vault.KeyVaultResult
 import com.yet1other.bit.vault.SecretStore
 import dev.zacsweers.metro.AppScope
-import com.yet1other.bit.audio.di.AndroidAudioBindings
-import com.yet1other.bit.di.HostAudio
-import com.yet1other.bit.di.HostPhotos
-import com.yet1other.bit.di.MemoryFileDisk
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.createGraphFactory
@@ -69,12 +71,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
@@ -752,6 +755,12 @@ internal interface WipeTestGraph : AppGraph, HostAudio, HostPhotos {
     val savedMessages: SavedMessagesRepository
     val chatDrafts: ChatDraftRepository
     val chatComponent: ChatComponent.Factory
+
+    @Provides
+    fun presence(): AppPresence = ScreenPresence(MutableStateFlow(true))
+
+    @Provides
+    fun backgroundWork(): BackgroundWork = BackgroundWork(chosenByUser = true)
 
     @Provides
     fun radio(): BleRadio = QuietRadio

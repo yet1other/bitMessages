@@ -49,6 +49,7 @@ internal class SettingsStoreFactory(
                     scope.launch { settings.theme.collect { dispatch(SettingsStore.Msg.ThemeLoaded(it)) } }
                     scope.launch { settings.readReceipts.collect { dispatch(SettingsStore.Msg.ReadReceiptsLoaded(it)) } }
                     scope.launch { settings.liveHistory.collect { dispatch(SettingsStore.Msg.LiveHistoryLoaded(it)) } }
+                    scope.launch { settings.backgroundMesh.collect { dispatch(SettingsStore.Msg.BackgroundMeshLoaded(it)) } }
                     scope.launch { blocks.blocked.collect { dispatch(SettingsStore.Msg.BlockedLoaded(it.size)) } }
                     scope.launch {
                         access.permission.collect {
@@ -94,6 +95,7 @@ internal class SettingsStoreFactory(
                 is SettingsStore.Msg.NotificationPermissionRead -> copy(notificationsAllowed = msg.allowed)
                 is SettingsStore.Msg.NotifyMessagesLoaded -> copy(notifyMessages = msg.on)
                 is SettingsStore.Msg.TextOnLockScreenLoaded -> copy(textOnLockScreen = msg.on)
+                is SettingsStore.Msg.BackgroundMeshLoaded -> copy(backgroundMesh = msg.on)
                 is SettingsStore.Msg.BlockedLoaded -> copy(blocked = msg.count)
                 SettingsStore.Msg.FingerprintToggled -> copy(fingerprintOpen = !fingerprintOpen)
             }

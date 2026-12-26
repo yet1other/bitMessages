@@ -19,6 +19,8 @@ internal class AppWipeSteps(
     private val platform: PlatformWipe,
     private val audio: AudioSwitch,
     private val files: FileSwitch,
+    /** iOS: the process goes on after the wipe, so the old mesh ends by itself. On Android it ends with the process. */
+    private val mesh: MeshSwitch? = null,
 ) : WipeSteps {
 
     /**
@@ -34,6 +36,7 @@ internal class AppWipeSteps(
         if (databaseLeft) keep.clear()
         // Before the files go: the graph that is wiped can no longer start a statement or open a connection.
         database.seal()
+        mesh?.end()
         // ADR-052 amendment 1, rule 8: the note that plays and the one being recorded end here, before any file goes.
         // After the radio fence and the seal, so a recording that the stop ends can neither be sent nor stored.
         audio.stop()
