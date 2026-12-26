@@ -89,6 +89,10 @@
         <receiver
             android:name=".MessageActionReceiver"
             android:exported="false" />
+        <!-- "Turn off in background" of the mesh notification: only our own pending intent, by class name. -->
+        <receiver
+            android:name=".MeshBackgroundReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -3,15 +3,20 @@ package com.yet1other.bit
 import android.content.Intent
 import android.os.PowerManager
 import android.os.UserManager
+import com.yet1other.bit.common.Log
 import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.identity.IdentityState
+import com.yet1other.bit.domain.storage.storing
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.service.MeshServiceController
 import com.yet1other.bit.service.MeshServiceFollower
 import com.yet1other.bit.service.MeshSystemStart
 import com.yet1other.bit.service.RadioStateReporter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -30,6 +35,11 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     /** Counts the started activities and tells the radio where the app is. */
     val radioState = RadioStateReporter(screenOn = { app.getSystemService(PowerManager::class.java).isInteractive })
     private var service: MeshService? = null
+
+    /** The notification has its action: the mesh works in the background now (ADR-054, amendment 2026-12-25). */
+    var canTurnOffInBackground: Boolean = false
+        private set
+    private var followingSetting: Job? = null
 
     private val controller = MeshServiceController(
         start = { app.startForegroundService(Intent(app, MeshService::class.java)) },
@@ -69,7 +79,36 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     /** The first one starts to observe, so a process without an activity never builds the graph for the service. */
     fun activityStarted() {
         radioState.activityStarted()
+        follow()
+    }
+
+    private fun follow() {
         follower.follow()
+        if (followingSetting != null || follower.stoppedForWipe) return
+        followingSetting = scope.launch {
+            app.graph.settingsRepository.backgroundMesh.catch { emit(false) }.distinctUntilChanged().collect { on ->
+                canTurnOffInBackground = on
+                if (controller.wanted) service?.showAgain()
+            }
+        }
+    }
+
+    /**
+     * The action of the notification ([MeshBackgroundReceiver]). It changes the setting alone; who owns the mesh stops it, at once when
+     * the app has been away for long, and the service ends with the mesh. [done] ends the broadcast.
+     */
+    fun turnOffInBackground(done: () -> Unit) {
+        radioState.startedBySystem()
+        if (app.start !is AppStart.Ready || follower.stoppedForWipe) return done()
+        scope.launch {
+            try {
+                storing(onNotStored = { Log.w(TAG, "work in the background is still on: not stored") }) {
+                    app.graph.settingsRepository.setBackgroundMesh(false)
+                }
+            } finally {
+                done()
+            }
+        }
     }
 
     fun activityStopped(recreating: Boolean) {
@@ -81,7 +120,11 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
      * process restarts next). A start still on its way stops itself in [onStartCommand], and no start without an
      * activity brings it back until a launch is Ready again ([launchReady]).
      */
-    fun stopForWipe() = follower.stopForWipe()
+    fun stopForWipe() {
+        followingSetting?.cancel()
+        followingSetting = null
+        follower.stopForWipe()
+    }
 
     /** The launch is Ready: after one that finished an interrupted wipe, the service may follow the new graph. */
     fun launchReady() = follower.launchReady()
@@ -95,7 +138,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
             try {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.startFromBackground()
-                    follower.follow()
+                    follow()
                 }
             } finally {
                 done()
@@ -117,7 +160,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.adopt()
                     service = started
-                    follower.follow()
+                    follow()
                 } else if (service == null) {
                     started.stopSelf(startId)
                 }
@@ -131,6 +174,8 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     }
 
     private companion object {
+        const val TAG = "MeshService"
+
         /**
          * The modes a starting mesh ends in. Stopped is the mode before it starts, also after a stop in this process; a wait that a stop
          * overtakes ends in [MeshSystemStart], with the setting or its time limit.

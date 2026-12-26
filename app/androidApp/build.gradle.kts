@@ -20,6 +20,8 @@ kotlin {
 dependencies {
     implementation(projects.sharedUI)
     implementation(projects.core.messaging)
+    // The log of MeshServiceHost.
+    implementation(projects.core.common)
     // The text of the MeshService notification.
     implementation(projects.core.resources)
     implementation(libs.compose.components.resources)
