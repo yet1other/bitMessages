@@ -11,6 +11,13 @@ plugins {
 
 val basePackage = providers.gradleProperty("app.basePackage").get()
 
+// -Pbitmessage.minifiedCheck=true: the release build signed with the debug key, with the check of src/minifiedCheck in it
+// (app/androidApp/check-minified.sh). Never for users, so it does not build where the release key is.
+val minifiedCheck = providers.gradleProperty("bitmessage.minifiedCheck").orNull.toBoolean()
+if (minifiedCheck && !System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+    throw GradleException("bitmessage.minifiedCheck puts test code into the release build: not together with KEYSTORE_PATH")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
@@ -29,6 +36,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     // The device-test deep links exist only in debug builds; checkReleaseHasNoDebugTools guards it.
     debugImplementation(projects.core.debugtools)
+    if (minifiedCheck) releaseImplementation(projects.core.crypto)
 }
 
 android {
@@ -72,11 +80,19 @@ android {
             val releaseSigning = signingConfigs.getByName("release")
             if (releaseSigning.storeFile != null) {
                 signingConfig = releaseSigning
+            } else if (minifiedCheck) {
+                signingConfig = signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+    }
+    if (minifiedCheck) {
+        sourceSets.getByName("release") {
+            kotlin.directories.add("src/minifiedCheck/kotlin")
+            manifest.srcFile("src/minifiedCheck/AndroidManifest.xml")
         }
     }
     compileOptions {
