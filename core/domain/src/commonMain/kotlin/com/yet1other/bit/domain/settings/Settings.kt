@@ -56,8 +56,7 @@ interface SettingsRepository {
 
     /**
      * C10 Network, "Bluetooth mesh", on by default. Off holds over a restart and a reboot: the mesh does not start when
-     * the app opens, and the system does not bring the Android service back. No switch shows it until the mesh has a
-     * clean stop (`MeshRuntime.stop`); until then nothing turns it off.
+     * the app opens, and the system does not bring the Android service back. No switch shows it yet.
      */
     val meshOn: Flow<Boolean>
 

@@ -30,14 +30,16 @@ opened the app. A messenger that relays for others has to keep running without b
 - **In Settings** a switch "Work in the background", on by default, turns it off and on again. Its text says what off means: messages come
   and go only while the app is open.
 - **A setting of its own**, `backgroundMesh`, in the `setting` table; no migration. `meshOn` keeps its meaning (the mesh at all) and still has no switch.
-- **Off:** the service stops and its notification goes. While the app is on screen the mesh runs as before. When the app has been out of sight for 30 s the
+- **Off:** while the app is on screen the mesh runs as before, with the service and its notification. When the app has been out of sight for 30 s the
   mesh is stopped with `MeshRuntime.stop`: links are closed properly, so others see at once that this phone is gone, and what waits stays in the
-  Outbox. A picker or the camera over the app is shorter than that. When the app is opened the mesh starts again.
+  Outbox. Only then the service stops and its notification goes: without it Android freezes the process and the 30 s would never end. A picker or the camera over the app is shorter than that. When the app is opened the mesh starts again.
 - **No start by the system** while it is off: `MeshSystemStart` says no after a kill, a reboot and an update.
 - **On** again, in the settings: the service starts at once, since the app is on screen.
+- **"Turn off in background" tapped while the app has been away** for more than 30 s stops the mesh and the service at once.
+- An iPhone that is only the peripheral of a link cannot say goodbye: the other phone notices after up to 45 s (open, with ADR-059).
 - Relaying for others stops with it.
 - **Who decides:** the owner of the mesh's start (`core:data`) also stops it: the mesh runs while `meshOn` and (`backgroundMesh` or the app is on
-  screen, or left it less than 30 s ago). The service follows the same setting.
+  screen, or left it less than 30 s ago). The service follows the mesh, not the setting: it runs from the start of the mesh to `Stopped`.
 - **A reply from a notification** that is still there while the mesh is stopped is stored and goes out when the app is opened.
 - **Live area:** a stop of our own is not leaving an area: no line "You left the area". The history is cleared by the usual rule at the next entry.
 - iOS gets the same switch with ADR-059.
