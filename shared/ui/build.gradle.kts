@@ -44,6 +44,9 @@ kotlin {
             // have no Compose host. Never ships (LibrariesTest.NOT_SHIPPED).
             implementation(libs.compose.uiTest)
         }
+        commonTest.dependencies {
+            implementation(libs.grant.testing)
+        }
         commonMain.dependencies {
             api(projects.sharedLogic)
             implementation(projects.core.resources)
@@ -58,6 +61,9 @@ kotlin {
             // Plays the Noto animated emoji in emoji-only messages.
             implementation(libs.compottie)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            // The camera permission (ADR-056).
+            implementation(libs.grant.core)
+            implementation(libs.grant.camera)
         }
     }
 }

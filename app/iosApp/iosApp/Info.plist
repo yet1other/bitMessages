@@ -11,7 +11,7 @@
 	<string>bitMessages sends and receives messages over Bluetooth with phones nearby, without the internet.</string>
 	<!-- Localized in */InfoPlist.strings. -->
 	<key>NSCameraUsageDescription</key>
-	<string>bitMessages takes a photo when you choose Camera in a chat.</string>
+	<string>bitMessages uses the camera to take a photo in a chat and to scan the QR code of a friend. The picture of a scan is not stored.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>bitMessages adds a photo to your library when you save it from a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>

@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.runtime.Composable
@@ -12,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -20,13 +20,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yet1other.bit.feature.chat.photos.PhotoCopies
 import com.yet1other.bit.feature.chat.photos.PickedPhoto
+import kotlinx.coroutines.launch
 import java.io.File
 
-/** The camera app writes to a file of this app, so neither needs a permission: the app must not declare CAMERA without asking for it. */
+/**
+ * The camera app writes to a file of this app. It needs no permission of ours for that, but the app declares CAMERA for the QR scanner, and
+ * then Android refuses to open the camera app until the user allowed it: so it is asked for first.
+ */
 @Composable
 internal actual fun rememberPhotoCamera(onTaken: (PickedPhoto) -> Unit, onUnavailable: () -> Unit): (() -> Unit)? {
     val context = LocalContext.current.applicationContext
-    val hasCamera = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    val permission = rememberCameraPermission()
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
     // The name only. The activity may be made again while the camera is open.
     var taking by rememberSaveable { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(TakePicture()) { taken ->
@@ -42,10 +48,8 @@ internal actual fun rememberPhotoCamera(onTaken: (PickedPhoto) -> Unit, onUnavai
             if (lifecycle.currentState != Lifecycle.State.DESTROYED && taking != null) context.cameraFolder().deleteRecursively()
         }
     }
-    if (!hasCamera) return null
-    return open@{
-        // A second tap while the camera comes up: its result would be taken for the first one's.
-        if (taking != null) return@open
+    if (!remember(context) { context.hasCamera() }) return null
+    val open = {
         // Whatever is there now, nobody waits for.
         context.cameraFolder().listFiles()?.forEach { it.delete() }
         // The time: a photo from before the start of the app may still be on its way.
@@ -59,6 +63,18 @@ internal actual fun rememberPhotoCamera(onTaken: (PickedPhoto) -> Unit, onUnavai
         } catch (_: SecurityException) {
             taking = null
             onUnavailable()
+        }
+    }
+    return {
+        // A second tap while the camera comes up: its result would be taken for the first one's.
+        if (taking == null && !asking) {
+            asking = true
+            // Leaving the chat ends it: nothing opens over another screen.
+            scope.launch {
+                val answer = permission.request()
+                asking = false
+                if (answer == CameraPermission.State.Allowed) open() else onUnavailable()
+            }
         }
     }
 }
