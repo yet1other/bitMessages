@@ -125,6 +125,10 @@
 - The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
 - The return of `stop()` does not mean a silent radio (the scan and the GATT server end a little later): the wipe cuts the radio first. A sealed database
   neither holds a stop nor lets a start reach the radio (`StopStartMediaSimTest`).
+- 2026-12-26 (ADR-054 amendment): `DefaultIdentityRepository` starts and stops the mesh by `meshWish` (core:data/identity). Three answers, not two: what cannot be
+  read is Keep, so a failed read neither starts nor stops. Refused keys and location off (Android 10 and 11) are Keep too.
+- A process suspended in the 30 s wakes with the wait over, before the screen is told: a wait that ended late gives the screen 5 s more.
+- `AreaChanged.stopped` is our own stop: no "You left the area", but `markLeft` is written, so the next entry clears after 5 min away as always.
 - Where we are the peripheral a stop has no drain and no goodbye (`docs/areas/radio.md`). Queued texts lose nothing but time (`StopStartSimTest`).
 
 ## Pitfalls

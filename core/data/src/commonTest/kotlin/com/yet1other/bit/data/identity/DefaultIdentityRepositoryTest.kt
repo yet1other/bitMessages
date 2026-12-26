@@ -2,6 +2,7 @@ package com.yet1other.bit.data.identity
 
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.bytes.readLongAt
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.crypto.DefaultAvatar
 import com.yet1other.bit.data.FailingDriver
@@ -71,6 +72,7 @@ class DefaultIdentityRepositoryTest {
         },
         FakeSettingsRepository(meshOn = false),
         WallClock { 1_000 },
+        FakeAppPresence(), SystemClocks.monotonic, AppDispatchers(),
     )
 
     private suspend fun DefaultIdentityRepository.await(what: String, matches: (MyIdentity) -> Boolean): MyIdentity =

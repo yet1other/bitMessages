@@ -1,5 +1,7 @@
 package com.yet1other.bit.data.identity
 
+import com.yet1other.bit.common.AppDispatchers
+import com.yet1other.bit.common.state.MonotonicClock
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.crypto.Fingerprint
 import com.yet1other.bit.data.live.LiveRecording
@@ -9,8 +11,8 @@ import com.yet1other.bit.data.storage.stored
 import com.yet1other.bit.database.failure.readAgain
 import com.yet1other.bit.database.identity.IdentityDao
 import com.yet1other.bit.database.identity.OwnProfile
+import com.yet1other.bit.domain.device.AppPresence
 import com.yet1other.bit.domain.device.BluetoothAccess
-import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.identity.IdentityKeysView
 import com.yet1other.bit.domain.identity.IdentityRepository
 import com.yet1other.bit.domain.identity.IdentityState
@@ -27,13 +29,10 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -45,10 +44,10 @@ import com.yet1other.bit.transport.PeerId as TransportPeerId
 
 /**
  * The identity of this phone: keys in the vault, nickname and avatar in the `identity` row. Onboarding makes the keys
- * ([prepare], only when the vault has none, ADR-005) and then the row ([finish]). This class also starts the mesh,
- * once, when the identity is Ready, Bluetooth is allowed and the mesh setting is on, so neither app has to, and with
- * it the Live area's recording. This is the only caller of [MeshRuntime.start]: with the mesh off, opening the app or a
- * system restart of the Android service starts nothing. After [unlocked] it tries again what refused keys held back.
+ * ([prepare], only when the vault has none, ADR-005) and then the row ([finish]). This class also starts and
+ * stops the mesh, by the rule of [meshWish], so neither app has to, and starts the Live area's recording with it. This is the only caller of
+ * [MeshRuntime.start] and [MeshRuntime.stop]: with the mesh off, opening the app or a system restart of the Android service starts nothing. A wipe
+ * does not go through here: it cuts the radio itself. After [unlocked] it tries again what refused keys held back.
  */
 @SingleIn(AppScope::class)
 @Inject
@@ -57,12 +56,15 @@ internal class DefaultIdentityRepository(
     private val identities: IdentityDao,
     private val runtime: MeshRuntime,
     private val live: LiveRecording,
-    private val bluetooth: BluetoothAccess,
-    private val settings: SettingsRepository,
+    bluetooth: BluetoothAccess,
+    settings: SettingsRepository,
     private val wall: WallClock,
+    presence: AppPresence,
+    clock: MonotonicClock,
+    dispatchers: AppDispatchers,
 ) : IdentityRepository, UnlockRetry {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val mutableState = MutableStateFlow<IdentityState>(IdentityState.Loading)
     private val lock = Mutex()
     private var keys: IdentityKeys? = null
@@ -77,29 +79,29 @@ internal class DefaultIdentityRepository(
             identities.own().readAgain(READ).collect { own -> refresh(own) }
         }
         scope.launch {
-            combine(mutableState, bluetooth.permission, meshOnOrOff(), unlocks) { state, permission, meshOn, unlock ->
-                val ready = state is IdentityState.Ready && permission == BluetoothPermission.Granted && meshOn
-                if (ready) unlock else null
-            }
-                // The setting emits again on every write to the setting table: only a change may start the mesh.
-                .distinctUntilChanged()
-                .collect { unlock ->
-                    if (unlock != null) {
-                        // Live recording first: start() returns subscribed to the source, so it hears what the mesh
-                        // delivers.
-                        live.start()
-                        runtime.start()
+            var on = false
+            combine(meshWish(mutableState, bluetooth, settings, presence, clock), unlocks, ::Pair)
+                // An unlock counts only for a mesh that should run.
+                .distinctUntilChanged { (before, unlock), (now, nextUnlock) -> before == now && (now != MeshWish.Run || unlock == nextUnlock) }
+                .collect { (wish, _) ->
+                    when (wish) {
+                        MeshWish.Run -> {
+                            // Live recording first: start() returns subscribed to the source, so it hears what the mesh
+                            // delivers. It goes on over a stop: the source is one for the process.
+                            live.start()
+                            runtime.start()
+                            on = true
+                        }
+                        MeshWish.Keep -> Unit
+                        // A start that is asked for meanwhile waits: the runtime would do it after the stop too.
+                        MeshWish.Stop -> if (on) {
+                            runtime.stop()
+                            on = false
+                        }
                     }
                 }
         }
     }
-
-    /**
-     * The mesh setting. A read the database refuses is tried again by [settings], and until one succeeds the mesh does not start: the
-     * user may have turned it off. Any other failure (the database sealed by a wipe, a mistake of ours) reads as off until the next
-     * launch: it must neither crash the app from this scope nor start the mesh.
-     */
-    private fun meshOnOrOff(): Flow<Boolean> = settings.meshOn.catch { emit(false) }
 
     override fun unlocked() {
         unlocks.update { it + 1 }

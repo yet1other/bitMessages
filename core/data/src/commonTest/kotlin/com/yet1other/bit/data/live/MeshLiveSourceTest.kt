@@ -2,7 +2,9 @@ package com.yet1other.bit.data.live
 
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.state.RandomBytes
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.common.state.WallClock
+import com.yet1other.bit.data.identity.FakeAppPresence
 import com.yet1other.bit.data.peer.PeerRetention
 import com.yet1other.bit.data.identity.DefaultIdentityRepository
 import com.yet1other.bit.data.settings.FakeSettingsRepository
@@ -149,7 +151,7 @@ class MeshLiveSourceTest {
             override fun openSettings() = Unit
         }
         try {
-            DefaultIdentityRepository(vault, identities, runtime, repository, bluetooth, FakeSettingsRepository(), WallClock { 1_000 })
+            DefaultIdentityRepository(vault, identities, runtime, repository, bluetooth, FakeSettingsRepository(), WallClock { 1_000 }, FakeAppPresence(), SystemClocks.monotonic, AppDispatchers())
 
             withContext(Dispatchers.Default) {
                 withTimeout(10_000) {
