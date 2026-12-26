@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +86,8 @@ internal fun MyQrCodeDialog(component: MyQrCodeComponent, modifier: Modifier = M
         onDismissRequest = component::onCloseClicked,
         modifier = modifier,
         icon = outcome?.let { { Icon(painterResource(it.kind.icon()), contentDescription = null) } },
+        // A person who can be blocked now is a warning.
+        iconContentColor = if (outcome?.canBlock == true) MaterialTheme.colorScheme.error else AlertDialogDefaults.iconContentColor,
         title = { Text(if (outcome == null) stringResource(Res.string.settings_my_qr) else outcomeTitle(outcome)) },
         text = {
             Column(
