@@ -73,6 +73,7 @@ include(":feature:block")
 include(":feature:profile")
 include(":feature:groupchat")
 include(":feature:media")
+include(":feature:verify")
 include(":feature:wipe")
 include(":feature:pairing")
 
