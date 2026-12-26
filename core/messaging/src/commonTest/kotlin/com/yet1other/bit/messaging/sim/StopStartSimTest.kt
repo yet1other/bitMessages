@@ -4,6 +4,7 @@ import com.yet1other.bit.messaging.LiveStreamEvent
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.testing.Impairment
 import com.yet1other.bit.testing.SimAir
+import com.yet1other.bit.transport.LinkManager
 import com.yet1other.bit.transport.LinkRole
 import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.radio.RadioDeviceRef
@@ -68,6 +69,21 @@ class StopStartSimTest {
     private fun TestScope.advance(ms: Long) {
         advanceTimeBy(ms)
         runCurrent()
+    }
+
+    @Test
+    fun aClockSetAheadWhileStoppedFailsNoTextThatWaits() = runTest(timeout = 2.minutes) {
+        val p = phones(6)
+        linked(p)
+        p.air.setInRange("A", "B", false)
+        advance(60_000)
+        val chat = p.a.chatWith(p.b)
+        p.a.send(chat, "waits")
+        p.a.runtime.stop()
+        p.a.wallShiftMs = 4 * 24 * 60 * 60_000L
+        p.a.runtime.start()
+        advance(5 * 60_000)
+        assertEquals("QUEUED", p.a.sentStatus()["waits"])
     }
 
     @Test
