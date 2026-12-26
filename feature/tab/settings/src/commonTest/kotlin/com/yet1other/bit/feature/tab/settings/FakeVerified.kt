@@ -32,6 +32,11 @@ internal class FakeVerified(vararg peers: Pair<Long, String>) : VerificationRepo
     override suspend fun confirmSafetyNumber(peer: PeerId): Boolean = true
     override suspend fun unverify(peer: PeerId): Boolean = true
 
+    /** Verified before the block: the mark stays stored. */
+    fun andBlocked(id: Long, nickname: String): FakeVerified = apply {
+        verified.value += VerifiedPeer(person(id, nickname).copy(blocked = true), Since)
+    }
+
     companion object {
         val Since = Instant.parse("2026-12-26T12:00:00Z")
 

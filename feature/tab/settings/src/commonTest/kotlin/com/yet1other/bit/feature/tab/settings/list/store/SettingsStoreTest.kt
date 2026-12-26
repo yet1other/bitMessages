@@ -79,7 +79,7 @@ class SettingsStoreTest {
     private val notificationAccess = FakeNotificationAccess()
 
     private fun store() =
-        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess, FakeBlocks(), FakeVerified(2L to "Sam")).create()
+        SettingsStoreFactory(DefaultStoreFactory(), identity, settings, notifications, notificationAccess, FakeBlocks(), FakeVerified(2L to "Sam").andBlocked(3L, "Eve")).create()
 
     @BeforeTest
     fun setUp() {

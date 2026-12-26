@@ -27,7 +27,10 @@ internal class VerifiedPeersStoreFactory(
 
         override fun executeAction(action: VerifiedPeersStore.Action) {
             when (action) {
-                VerifiedPeersStore.Action.Observe -> scope.launch { verification.verified.collect { dispatch(VerifiedPeersStore.Msg.Loaded(it)) } }
+                VerifiedPeersStore.Action.Observe -> scope.launch {
+                    // As everywhere: the mark of a blocked person stays stored and does not show.
+                    verification.verified.collect { all -> dispatch(VerifiedPeersStore.Msg.Loaded(all.filterNot { it.peer.blocked })) }
+                }
             }
         }
     }

@@ -53,7 +53,7 @@ internal class SettingsStoreFactory(
                     scope.launch { settings.liveHistory.collect { dispatch(SettingsStore.Msg.LiveHistoryLoaded(it)) } }
                     scope.launch { settings.backgroundMesh.collect { dispatch(SettingsStore.Msg.BackgroundMeshLoaded(it)) } }
                     scope.launch { blocks.blocked.collect { dispatch(SettingsStore.Msg.BlockedLoaded(it.size)) } }
-                    scope.launch { verification.verified.collect { dispatch(SettingsStore.Msg.VerifiedLoaded(it.size)) } }
+                    scope.launch { verification.verified.collect { dispatch(SettingsStore.Msg.VerifiedLoaded(it.count { one -> !one.peer.blocked })) } }
                     scope.launch {
                         access.permission.collect {
                             dispatch(SettingsStore.Msg.NotificationPermissionRead(it == NotificationPermission.Granted))

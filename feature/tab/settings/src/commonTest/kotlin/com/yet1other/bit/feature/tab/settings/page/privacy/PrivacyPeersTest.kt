@@ -192,7 +192,22 @@ class PrivacyPeersTest {
         assertNull(page.sheetSlot.value.child)
     }
 
+    @Test
+    fun aBlockedPersonIsNotOnTheListOfTheVerifiedUntilUnblocked() = runTest(main) {
+        verified.andBlocked(EVE, "Eve")
+        val page = page()
+        page.onVerifiedClicked()
+        val list = assertIs<PrivacyComponent.Sheet.Verified>(page.sheetSlot.value.child?.instance).component
+        assertEquals(2, page.model.value.verified)
+        assertEquals(listOf("Alex", "Sam"), list.model.value.peers?.map { it.name.nickname })
+
+        verified.verified.value = verified.verified.value.map { it.copy(peer = it.peer.copy(blocked = false)) }
+        assertEquals(3, page.model.value.verified)
+        assertEquals(listOf("Alex", "Sam", "Eve"), list.model.value.peers?.map { it.name.nickname })
+    }
+
     private companion object {
+        const val EVE = 0x1B09L
         const val ALEX = 0x371CL
         const val SAM = 0x7C41L
     }

@@ -43,7 +43,7 @@ internal class PrivacyStoreFactory(
                     }
                     scope.launch { saved.eraseOnWipe.collect { dispatch(PrivacyStore.Msg.EraseSavedLoaded(it)) } }
                     scope.launch { blocks.blocked.collect { dispatch(PrivacyStore.Msg.BlockedLoaded(it.size)) } }
-                    scope.launch { verification.verified.collect { dispatch(PrivacyStore.Msg.VerifiedLoaded(it.size)) } }
+                    scope.launch { verification.verified.collect { dispatch(PrivacyStore.Msg.VerifiedLoaded(it.count { one -> !one.peer.blocked })) } }
                 }
             }
         }

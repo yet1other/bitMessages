@@ -76,7 +76,7 @@ class PrivacyStoreTest {
         }
     }
 
-    private fun store() = PrivacyStoreFactory(DefaultStoreFactory(), settings, saved, FakeBlocks(1L to "Alex"), FakeVerified(2L to "Sam")).create()
+    private fun store() = PrivacyStoreFactory(DefaultStoreFactory(), settings, saved, FakeBlocks(1L to "Alex"), FakeVerified(2L to "Sam").andBlocked(3L, "Eve")).create()
 
     @BeforeTest
     fun setUp() {
