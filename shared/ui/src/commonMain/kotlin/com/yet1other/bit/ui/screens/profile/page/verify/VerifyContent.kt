@@ -43,6 +43,7 @@ import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,6 +96,8 @@ import com.yet1other.bit.resources.action_open_settings_ios
 import com.yet1other.bit.resources.ic_info
 import com.yet1other.bit.resources.profile_verify_blocked_body
 import com.yet1other.bit.resources.profile_verify_blocked_title
+import com.yet1other.bit.resources.profile_verify_camera_failed
+import com.yet1other.bit.resources.profile_verify_different_stays_body
 import com.yet1other.bit.resources.profile_verify_late_body
 import com.yet1other.bit.resources.profile_verify_late_title
 import com.yet1other.bit.resources.profile_verify_no_answer_body
@@ -119,6 +122,7 @@ import com.yet1other.bit.ui.common.NotSavedSnackbar
 import com.yet1other.bit.ui.common.QrScanner
 import com.yet1other.bit.ui.common.isApplePlatform
 import com.yet1other.bit.ui.common.peerNameText
+import com.yet1other.bit.ui.common.peerNameWithCode
 import com.yet1other.bit.ui.common.rememberAppMotion
 import com.yet1other.bit.ui.common.rememberCameraPermission
 import com.yet1other.bit.ui.screens.verify.CheckCodeBox
@@ -146,7 +150,8 @@ import org.jetbrains.compose.resources.stringResource
 internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modifier) {
     val model by component.model.subscribeAsState()
     val dialogSlot by component.dialogSlot.subscribeAsState()
-    val name = peerNameText(model.peer.name)
+    val withCodes = (model.step as? Step.Result)?.withCodes == true
+    val name = if (withCodes) peerNameWithCode(model.peer.name) else peerNameText(model.peer.name)
     val camera = rememberCameraPermission()
     CameraAccessEffect(camera, scanning = model.step is Step.Scan, onChanged = component::onCameraChanged)
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -186,7 +191,8 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
                             camera = step.camera,
                             name = name,
                             onText = component::onCodeScanned,
-                            onFailed = { component.onCameraChanged(CameraAccess.Missing) },
+                            onFailed = { component.onCameraChanged(CameraAccess.Failed) },
+                            onTryAgain = { component.onCameraChanged(CameraAccess.Allowed) },
                             onOpenSettings = camera::openSettings,
                             onCompare = component::onCompareClicked,
                         )
@@ -194,6 +200,7 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
                     is Step.MyCode -> {
                         if (model.canScan) MethodToggle(mine = true, onSelect = component::onMethodSelected)
                         MyCodeStep(step.code)
+                        if (!model.canScan) CompareInstead(component::onCompareClicked)
                     }
                     is Step.Compare -> CompareStep(step.number, name)
                     is Step.Waiting -> WaitingStep(model.peer, step.checkCode, name)
@@ -205,20 +212,23 @@ internal fun VerifyContent(component: VerifyComponent, modifier: Modifier = Modi
         NotSavedSnackbar(component.notSaved, Modifier.wrapContentSize(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing))
     }
     when (val dialog = dialogSlot.child?.instance) {
-        is VerifyComponent.Dialog.ConfirmCode -> ConfirmCodeDialog(dialog.component)
+        is VerifyComponent.Dialog.ConfirmCode -> key(dialog.component) { ConfirmCodeDialog(dialog.component) }
         null -> Unit
     }
 }
 
-/** Asks once in the life of the page; else it only looks, each time the app comes to the front. */
+/**
+ * Asks once in the life of the page, and once more when the system took the answer back ("Only this time") and the page came back in a new
+ * process; else it only looks, each time the app comes to the front.
+ */
 @Composable
-private fun CameraAccessEffect(camera: CameraPermission, scanning: Boolean, onChanged: (CameraAccess) -> Unit) {
+internal fun CameraAccessEffect(camera: CameraPermission, scanning: Boolean, onChanged: (CameraAccess) -> Unit) {
     if (LocalInspectionMode.current) return
     val scope = rememberCoroutineScope()
     var asked by rememberSaveable { mutableStateOf(false) }
     // Before the look below, which then knows that the question is up.
     LaunchedEffect(camera, scanning) {
-        if (scanning && !asked) {
+        if (scanning && (!asked || camera.current() == CameraPermission.State.NotAsked)) {
             asked = true
             camera.request().toAccess()?.let(onChanged)
         }
@@ -291,7 +301,7 @@ private fun ToggleButtonShapes.still(reduce: Boolean): ToggleButtonShapes =
 
 /**
  * The camera with the scan brackets and "Point the camera at Sam's QR code.", dark until it is allowed, or, when it was refused, the
- * explanation with the way to the system settings. "Compare safety number instead" under it.
+ * explanation with the way to the system settings. One that does not open says so. "Compare safety number instead" is always under it.
  */
 @Composable
 private fun ColumnScope.ScanStep(
@@ -299,25 +309,44 @@ private fun ColumnScope.ScanStep(
     name: String,
     onText: (String) -> Unit,
     onFailed: () -> Unit,
+    onTryAgain: () -> Unit,
     onOpenSettings: () -> Unit,
     onCompare: () -> Unit,
 ) {
-    if (camera == Camera.Refused) {
-        CameraRefused(name, onOpenSettings)
-    } else {
-        CameraFrame(stringResource(Res.string.profile_verify_camera, name)) {
-            if (camera == Camera.Allowed && !LocalInspectionMode.current) QrScanner(onText, onFailed, Modifier.fillMaxSize().keepScreenOn())
-        }
-        Text(
-            text = stringResource(Res.string.profile_verify_point, name),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+    when (camera) {
+        Camera.Refused -> CameraOff(
+            title = stringResource(Res.string.profile_verify_camera_off_title),
+            body = stringResource(Res.string.profile_verify_camera_off_body, name),
+            action = stringResource(if (isApplePlatform) Res.string.action_open_settings_ios else Res.string.action_open_settings_android),
+            onAction = onOpenSettings,
         )
+        Camera.Failed -> CameraOff(
+            title = stringResource(Res.string.profile_verify_camera_failed),
+            body = null,
+            action = stringResource(Res.string.profile_verify_try_again),
+            onAction = onTryAgain,
+        )
+        Camera.Asking, Camera.Allowed -> {
+            CameraFrame(stringResource(Res.string.profile_verify_camera, name)) {
+                if (camera == Camera.Allowed && !LocalInspectionMode.current) QrScanner(onText, onFailed, Modifier.fillMaxSize().keepScreenOn())
+            }
+            Text(
+                text = stringResource(Res.string.profile_verify_point, name),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
+    CompareInstead(onCompare)
+}
+
+/** The way that needs no camera and no connection. */
+@Composable
+private fun ColumnScope.CompareInstead(onClick: () -> Unit) {
     TextButton(
-        onClick = onCompare,
+        onClick = onClick,
         shapes = buttonShapes(ButtonDefaults.MinHeight),
         modifier = Modifier.align(Alignment.CenterHorizontally),
     ) {
@@ -370,9 +399,9 @@ private fun CameraFrame(label: String, picture: @Composable () -> Unit) {
     ) { picture() }
 }
 
-/** Camera refused: no_photography, "Camera access is off" and how to allow it, in the camera's place. */
+/** No picture: no_photography, why and what to do about it, in the camera's place. */
 @Composable
-private fun CameraRefused(name: String, onOpenSettings: () -> Unit) {
+private fun CameraOff(title: String, body: String?, action: String, onAction: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -390,18 +419,20 @@ private fun CameraRefused(name: String, onOpenSettings: () -> Unit) {
             modifier = Modifier.size(AppTokens.Size.iconLarge),
         )
         Text(
-            text = stringResource(Res.string.profile_verify_camera_off_title),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        Text(
-            text = stringResource(Res.string.profile_verify_camera_off_body, name),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        FilledTonalButton(onClick = onOpenSettings, shapes = buttonShapes(ButtonDefaults.MinHeight)) {
-            Text(stringResource(if (isApplePlatform) Res.string.action_open_settings_ios else Res.string.action_open_settings_android), textAlign = TextAlign.Center)
+        if (body != null) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        FilledTonalButton(onClick = onAction, shapes = buttonShapes(ButtonDefaults.MinHeight)) {
+            Text(action, textAlign = TextAlign.Center)
         }
     }
 }
@@ -414,7 +445,7 @@ private fun CameraRefused(name: String, onOpenSettings: () -> Unit) {
 @Composable
 private fun ColumnScope.MyCodeStep(code: ShownCode?) {
     RotatingQrCode(code?.qrText, Modifier.align(Alignment.CenterHorizontally))
-    val fingerprintLabel = code?.let { stringResource(Res.string.profile_fingerprint_a11y, it.fingerprint.joinToString(", ")) }
+    val fingerprintLabel = code?.let { stringResource(Res.string.profile_fingerprint_a11y, spelledGroups(it.fingerprint)) }
     Text(
         text = (code?.fingerprint ?: List(8) { "0000" }).joinToString(" "),
         style = MaterialTheme.typography.titleMedium.mono(),
@@ -546,14 +577,16 @@ private fun resultText(step: Step.Result, name: String): Pair<String, String> = 
         stringResource(Res.string.profile_verify_each_other_title, name) to stringResource(Res.string.profile_verify_each_other_body, name)
     VerifyResult.TheySawDifferentCode ->
         stringResource(Res.string.profile_verify_not_verified) to stringResource(Res.string.profile_verify_they_saw_body, name)
-    VerifyResult.CodesDifferent ->
-        stringResource(Res.string.profile_verify_not_verified) to stringResource(Res.string.profile_verify_different_body, name)
+    VerifyResult.CodesDifferent -> stringResource(Res.string.profile_verify_not_verified) to stringResource(
+        if (step.markStays) Res.string.profile_verify_different_stays_body else Res.string.profile_verify_different_body,
+        name,
+    )
     VerifyResult.YouVerified ->
         stringResource(Res.string.profile_verify_you_verified_title, name) to stringResource(Res.string.profile_verify_you_verified_body, name)
     VerifyResult.Mismatch ->
         stringResource(Res.string.profile_verify_mismatch_title) to stringResource(Res.string.profile_verify_mismatch_body, name)
     VerifyResult.OtherPerson -> stringResource(Res.string.profile_verify_not_verified) to
-        stringResource(Res.string.profile_verify_other_person_body, step.other?.let { peerNameText(it) }.orEmpty(), name)
+        stringResource(Res.string.profile_verify_other_person_body, step.other?.let { peerNameWithCode(it) }.orEmpty(), name)
     VerifyResult.NotACode ->
         stringResource(Res.string.profile_verify_not_a_code_title) to stringResource(Res.string.profile_verify_not_a_code_body, name)
     VerifyResult.Yours ->
@@ -703,6 +736,10 @@ private fun VerifyCameraRefusedPreview() = VerifyPreview(Step.Scan(Camera.Refuse
 
 @Preview
 @Composable
+private fun VerifyCameraFailedPreview() = VerifyPreview(Step.Scan(Camera.Failed), dark = false)
+
+@Preview
+@Composable
 private fun VerifyMyCodePreview() = VerifyPreview(PreviewVerifyComponent.MY_CODE, dark = false)
 
 @Preview
@@ -719,7 +756,7 @@ private fun VerifyMismatchDarkPreview() = VerifyPreview(Step.Result(VerifyResult
 
 @Preview
 @Composable
-private fun VerifyOtherPersonPreview() = VerifyPreview(Step.Result(VerifyResult.OtherPerson, PreviewVerifyComponent.NINO), dark = false)
+private fun VerifyOtherPersonPreview() = VerifyPreview(Step.Result(VerifyResult.OtherPerson, PreviewVerifyComponent.NINO, withCodes = true), dark = false)
 
 @Preview
 @Composable
