@@ -23,8 +23,11 @@ internal val PowerProfile.scanSettings get() = ScanSettings(platformScanFilter, 
  * every start counts against one limit.
  *
  * Android silently ignores the 6th scan start of an app in 30 s: the scan then finds nothing. We start at most
- * [MAX_STARTS] times in any [WINDOW_MS]; a start over the limit waits, it is not lost. The newest request wins:
+ * [MAX_STARTS] times in any [windowMs]; a start over the limit waits, it is not lost. The newest request wins:
  * requests that come while a start waits add no second start, and [stop] cancels it.
+ *
+ * The last of these starts is only for a filtered scan. Android suspends an unfiltered one when the screen goes off, and
+ * then the CPU may sleep through the wait: so whenever an unfiltered scan runs, the change to the filtered one need not wait.
  *
  * A running scan is refreshed every [refreshMs], because Android makes an unfiltered scan "opportunistic"
  * after 30 min: it then sees nothing unless another app scans (device run 2026-12-01: no reconnect for 400 s).
@@ -43,6 +46,8 @@ internal class ScanLoop(
     private val startEngine: suspend (ScanSettings) -> Unit,
     private val stopEngine: suspend () -> Unit,
     private val refreshMs: Long? = REFRESH_MS,
+    /** [WINDOW_MS] is Android's rule. iOS names none, and there a wait must end before the app is suspended again. */
+    private val windowMs: Long = WINDOW_MS,
 ) {
     private data class Request(val scan: Boolean, val number: Int)
 
@@ -95,7 +100,7 @@ internal class ScanLoop(
                 continue
             }
             // While a restart waits, the scan that runs now goes on. Settings that go back in time need no restart.
-            val waitMs = startAllowedInMs()
+            val waitMs = startAllowedInMs(wanted)
             if (waitMs > 0) {
                 withTimeoutOrNull(waitMs) { awaitChange(request, wanted) }
                 continue
@@ -116,12 +121,18 @@ internal class ScanLoop(
         combine(requests, profile) { r, p -> r != request || p.scanSettings != settings }.first { it }
     }
 
-    private fun startAllowedInMs(): Long =
-        if (starts.size < MAX_STARTS) 0 else (starts.first() + WINDOW_MS - clock.nowMs()).coerceAtLeast(0)
+    private fun startAllowedInMs(wanted: ScanSettings): Long {
+        val allowed = if (wanted.platformFilter) MAX_STARTS else MAX_STARTS - 1
+        val oldest = starts.getOrNull(starts.size - allowed) ?: return 0
+        return (oldest + windowMs - clock.nowMs()).coerceAtLeast(0)
+    }
 
     companion object {
         const val MAX_STARTS = 4
         const val WINDOW_MS = 30_000L
+
+        /** iOS: an app woken in the background has about 10 s. */
+        const val IOS_WINDOW_MS = 6_000L
         const val REFRESH_MS = 25 * 60_000L
         const val SETTLE_MS = 500L
     }

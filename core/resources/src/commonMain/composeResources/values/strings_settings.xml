@@ -30,6 +30,9 @@
     <string name="settings_notif_summary_shown">text on lock screen</string>
     <string name="settings_network_summary_both">Bluetooth mesh and fast transfer on</string>
     <string name="settings_network_summary_mesh">Bluetooth mesh on</string>
+    <!-- The line under Network while it has no fast transfer: the switch "Work in the background" is on or off. -->
+    <string name="settings_network_summary_background">Works in the background</string>
+    <string name="settings_network_summary_open">Only while the app is open</string>
     <string name="settings_network_summary_off">Bluetooth is off</string>
     <string name="settings_network_warning_label">Network. Warning: Bluetooth is off</string>
     <plurals name="settings_paired_short">
@@ -111,6 +114,9 @@
     <string name="settings_mesh">Bluetooth mesh</string>
     <string name="settings_mesh_on">Required. The app cannot work without it.</string>
     <string name="settings_mesh_off">Off. The app cannot find peers.</string>
+    <!-- The mesh keeps working after the user leaves the app. -->
+    <string name="settings_background">Work in the background</string>
+    <string name="settings_background_summary">Off, messages come and go only while the app is open. When it is closed, this phone does not pass on messages of others.</string>
     <string name="settings_fast">Fast transfer</string>
     <string name="settings_fast_summary">Photos and files over 1 MB, when the peer is near</string>
     <string name="settings_battery">Battery mode</string>
@@ -179,7 +185,7 @@
     <string name="settings_photo_take">Take photo</string>
     <string name="settings_photo_gallery">Choose from gallery</string>
     <string name="settings_photo_remove">Remove photo</string>
-    <string name="settings_photo_note">Peers you chat with see it. Blocked peers never get it.</string>
+    <string name="settings_photo_note">People near you see it, also those you blocked.</string>
     <string name="settings_crop_title">Move and zoom</string>
     <string name="settings_crop_area_label">Photo crop. Drag to move, pinch to zoom.</string>
     <string name="settings_crop_zoom">Zoom</string>

@@ -11,6 +11,7 @@ import com.yet1other.bit.transport.frame.Segments
 import com.yet1other.bit.transport.link.DefaultLinkManager
 import com.yet1other.bit.transport.radio.RadioDeviceRef
 import com.yet1other.bit.transport.radio.RadioEvent
+import com.yet1other.bit.transport.radio.ScanLoop
 import dev.bluefalcon.core.CharacteristicNotification
 import dev.bluefalcon.core.ScanConfig
 import dev.bluefalcon.core.ScanMode
@@ -97,8 +98,82 @@ class BackgroundScanTest {
 
         val starts = iphone.engine.scans.map { it.first }
         assertTrue(starts.size > 4, "$starts")
-        assertTrue(starts.windowed(5).all { it.last() - it.first() >= 30_000 }, "5 starts within 30 s: $starts")
+        assertTrue(starts.windowed(5).all { it.last() - it.first() >= ScanLoop.IOS_WINDOW_MS }, "$starts")
         assertTrue(iphone.engine.isScanning)
+    }
+
+    @Test
+    fun aLinkThatDropsOftenGetsItsFreshScanBeforeIosSuspendsTheAppAgain() = runTest {
+        val iphone = BackgroundIphone(this)
+        var lost = 0L
+        repeat(4) {
+            advanceTimeBy(4_000)
+            iphone.engine.disconnect(iphone.engine.peripherals.value.first())
+            assertTrue(iphone.engine.connections.last().second == currentTime, "there was a link to lose")
+            lost = currentTime
+        }
+        advanceTimeBy(9_000) // about what one wake gives
+        assertTrue(iphone.engine.scans.any { it.first >= lost }, "none since $lost: ${iphone.engine.scans.map { it.first }}")
+    }
+
+    @Test
+    fun aFailedConnectGetsAFreshScan() = runTest {
+        val engine = FakeEngine(backgroundScope) { currentTime }
+        val radio = BlueFalconRadio(engine, FakeServer(), backgroundScope, engineDiscoversOnConnect = true, clock = { currentTime }, reportsOncePerScan = true)
+        val failed = ArrayList<RadioEvent>()
+        backgroundScope.launch { radio.events.collect { if (it is RadioEvent.GattFailed) failed += it } }
+        radio.startScan()
+        advanceTimeBy(1_000)
+        radio.connect(RadioDeviceRef.Remote("gone")) // reported once, then out of reach
+        advanceTimeBy(1_000)
+        assertEquals(1, failed.size)
+        assertEquals(2, engine.scans.size, "this scan never reports it again")
+    }
+
+    @Test
+    fun theLossReachesTheLinkManagerBeforeTheFreshScan() = runTest {
+        // Otherwise the report of the new scan can come while the link manager still holds the old link, and is dropped.
+        val engine = FakeEngine(backgroundScope) { currentTime }
+        val radio = BlueFalconRadio(engine, FakeServer(), backgroundScope, engineDiscoversOnConnect = true, clock = { currentTime }, reportsOncePerScan = true)
+        radio.startScan()
+        runCurrent()
+        repeat(2_000) { radio.connect(RadioDeviceRef.Remote("gone")) } // nobody reads the events: the buffer is full
+        advanceTimeBy(60_000)
+        val before = engine.scans.size
+        advanceTimeBy(60_000)
+        assertEquals(before, engine.scans.size)
+        radio.connect(RadioDeviceRef.Remote("gone"))
+        advanceTimeBy(60_000)
+        assertEquals(before, engine.scans.size, "the link manager cannot know yet")
+        backgroundScope.launch { radio.events.collect { } }
+        advanceTimeBy(60_000)
+        assertTrue(engine.scans.size > before)
+    }
+
+    @Test
+    fun aStoppedMeshNeitherScansNorConnectsAgain() = runTest {
+        // Stopped with a link up, and while the fresh scan after a lost link waits for the limit.
+        for (losses in listOf(0, 5)) {
+            val iphone = BackgroundIphone(this)
+            advanceTimeBy(5_000)
+            repeat(losses) {
+                iphone.engine.disconnect(iphone.engine.peripherals.value.first())
+                advanceTimeBy(1_100)
+            }
+            iphone.links.stop()
+            advanceTimeBy(2_000)
+            assertEquals(emptyMap(), iphone.links.state.value.links)
+            val scans = iphone.engine.scans.size
+            val connections = iphone.engine.connections.size
+
+            // The neighbor is still there and advertises.
+            advanceTimeBy(60 * 60_000)
+
+            assertEquals(false, iphone.engine.isScanning)
+            assertEquals(scans, iphone.engine.scans.size, "after $losses lost links")
+            assertEquals(connections, iphone.engine.connections.size)
+            assertTrue(iphone.engine.connections.all { it.second != null }, "${iphone.engine.connections}")
+        }
     }
 
     // --- Android: the profile reaches the engine ----------------------------------------------------------

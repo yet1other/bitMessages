@@ -6,6 +6,7 @@ import com.yet1other.bit.common.bytes.malformed
 import com.yet1other.bit.common.bytes.readLongAt
 import com.yet1other.bit.common.bytes.toBytes
 import com.yet1other.bit.common.bytes.u8
+import com.yet1other.bit.crypto.VerifyCode
 import com.yet1other.bit.domain.chat.MessageReactions
 import com.yet1other.bit.domain.chat.ReactionEmoji
 import com.yet1other.bit.domain.file.FileLimits
@@ -268,6 +269,26 @@ sealed interface InnerPayload {
         }
     }
 
+    /** "I scanned your code" (ADR-013): the one-time value of the code. These three go only over the peer's own proven link and are never stored. */
+    data class VerifyRequest(val value: OneTimeValue) : InnerPayload
+
+    /** The user saw the same check code; the request named [value]. */
+    data class VerifyConfirm(val value: OneTimeValue) : InnerPayload
+
+    /** [different]: the user saw another check code. Otherwise [value] is unknown, too old or used; so is any reason this build does not know. */
+    data class VerifyReject(val value: OneTimeValue, val different: Boolean) : InnerPayload
+
+    /** The 16 bytes V of a QR code. Never in a log. */
+    class OneTimeValue(val bytes: ByteArray) {
+        init {
+            require(bytes.size == VerifyCode.VALUE_SIZE) { "a value of ${VerifyCode.VALUE_SIZE} B" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is OneTimeValue && bytes.contentEquals(other.bytes)
+        override fun hashCode(): Int = bytes.contentHashCode()
+        override fun toString(): String = "V(***)"
+    }
+
     companion object {
         const val PRIVATE_MESSAGE = 0x01
         const val DELIVERY_ACK = 0x02
@@ -275,6 +296,9 @@ sealed interface InnerPayload {
         const val REACTIONS = 0x04
         const val DELETE = 0x09
         const val TYPING = 0x0A
+        const val VERIFY_REQUEST = 0x10
+        const val VERIFY_CONFIRM = 0x11
+        const val VERIFY_REJECT = 0x12
         const val MEDIA_MESSAGE = 0x13
         const val MEDIA_PART = 0x14
         const val EDIT = 0x15
@@ -353,6 +377,10 @@ sealed interface InnerPayload {
         private const val T_OFFER = 0x84
         private const val T_NEXT_CHUNK = 0x85
         private const val T_REASON = 0x85
+        private const val T_VALUE = 0x81
+        private const val T_REJECT_REASON = 0x82
+        private const val REJECT_DIFFERENT: Byte = 1
+        private const val REJECT_UNKNOWN: Byte = 2
         private const val REASON_USER: Byte = 0
         private const val REASON_OVER: Byte = 1
 
@@ -381,6 +409,8 @@ sealed interface InnerPayload {
             T_CAPTION to FileLimits.MAX_CAPTION_BYTES,
         )
         private val fileEventLimits = mapOf(T_EVENT to 16, T_TARGET to 16, T_VERSION to 8, T_OFFER to 8)
+        private val verifyLimits = mapOf(T_VALUE to VerifyCode.VALUE_SIZE)
+        private val rejectLimits = verifyLimits + (T_REJECT_REASON to 1)
         private val fileAcceptLimits = fileEventLimits + (T_NEXT_CHUNK to 4)
         private val fileCancelLimits = fileEventLimits + (T_REASON to 1)
 
@@ -496,6 +526,12 @@ sealed interface InnerPayload {
                 payload.readUpTo?.let { tlv.put(T_READ_UP_TO, it.toBytes()) }
                 byteArrayOf(FILE_OFFER.toByte()) + tlv.toByteArray()
             }
+            is VerifyRequest -> byteArrayOf(VERIFY_REQUEST.toByte()) + Tlv.Writer().put(T_VALUE, payload.value.bytes).toByteArray()
+            is VerifyConfirm -> byteArrayOf(VERIFY_CONFIRM.toByte()) + Tlv.Writer().put(T_VALUE, payload.value.bytes).toByteArray()
+            is VerifyReject -> byteArrayOf(VERIFY_REJECT.toByte()) + Tlv.Writer()
+                .put(T_VALUE, payload.value.bytes)
+                .put(T_REJECT_REASON, byteArrayOf(if (payload.different) REJECT_DIFFERENT else REJECT_UNKNOWN))
+                .toByteArray()
             is FileEvent -> {
                 val tlv = Tlv.Writer()
                     .put(T_EVENT, payload.eventId.toBytes())
@@ -587,6 +623,15 @@ sealed interface InnerPayload {
                     if (index >= MAX_PARTS) malformed("part index")
                     if (data.isEmpty()) malformed("empty part")
                     MediaPart(MessageId.of(fields.exact(T_PART_ID, 16)), MessageId.of(fields.exact(T_PART_OF, 16)), index, data)
+                }
+                VERIFY_REQUEST -> VerifyRequest(OneTimeValue(readAll(verifyLimits).exact(T_VALUE, VerifyCode.VALUE_SIZE)))
+                VERIFY_CONFIRM -> VerifyConfirm(OneTimeValue(readAll(verifyLimits).exact(T_VALUE, VerifyCode.VALUE_SIZE)))
+                VERIFY_REJECT -> {
+                    val fields = readAll(rejectLimits)
+                    VerifyReject(
+                        OneTimeValue(fields.exact(T_VALUE, VerifyCode.VALUE_SIZE)),
+                        different = fields.exact(T_REJECT_REASON, 1)[0] == REJECT_DIFFERENT,
+                    )
                 }
                 FILE_OFFER -> fileOffer(readAll(offerLimits))
                 FILE_ACCEPT, FILE_DECLINE, FILE_COMPLETE, FILE_CANCEL -> {

@@ -5,6 +5,7 @@ import com.yet1other.bit.database.message.MessageDao
 import com.yet1other.bit.database.driver.DatabaseGate
 import com.yet1other.bit.database.PeersByIds
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 
 import com.yet1other.bit.mesh.wire.PacketType
 
@@ -59,6 +60,7 @@ import com.yet1other.bit.testing.inMemoryDatabaseDriverFactory
 import com.yet1other.bit.transport.LinkManager
 import com.yet1other.bit.transport.LinkManagerFactory
 import com.yet1other.bit.transport.PeerId
+import com.yet1other.bit.transport.radio.BleRadio
 import com.yet1other.bit.transport.link.DefaultLinkManager
 import com.yet1other.bit.vault.DefaultKeyVault
 import com.yet1other.bit.vault.IdentityKeys
@@ -95,6 +97,8 @@ class SimNode(
     private val wrapLinks: (LinkManager) -> LinkManager = { it },
     /** Wraps the mesh router of each run, to change what the runtime reads from it. */
     private val wrapRouter: (MeshRouter) -> MeshRouter = { it },
+    /** Wraps the radio of each process, to record what the runtime commands. */
+    private val wrapRadio: (BleRadio) -> BleRadio = { it },
     /** The peer directory of each run; null = the runtime's own. */
     private val directory: ((MeshRouter, CoroutineScope) -> PeerDirectory)? = null,
     /** What this phone's handshake announces; [PeerCapabilities.NONE] is an M2 build. Read at each [start]. */
@@ -122,6 +126,10 @@ class SimNode(
     private val messageRows = wrapMessages(daos.messages)
     private val random = Random(seed)
     private val bytes = RandomBytes { random.nextBytes(it) }
+
+    /** The link manager draws from its own source: what the radio draws more or less must not move the seeds of everything above it. */
+    private val linkRandom = Random(seed xor 0x4C494E4B)
+    private val linkBytes = RandomBytes { linkRandom.nextBytes(it) }
     private val clock = MonotonicClock { test.testScheduler.currentTime }
 
     /** Moves this phone's wall clock, as the user or the network can; negative is back in time. */
@@ -186,7 +194,7 @@ class SimNode(
         job = nodeJob
         val scope = CoroutineScope(test.backgroundScope.coroutineContext + dispatcher + nodeJob)
         radio = air.radio(name)
-        val radioNow = radio
+        val radioNow = wrapRadio(radio)
         runtime = DefaultMessaging(
             vault = guardedVault,
             identities = daos.identities,
@@ -195,9 +203,10 @@ class SimNode(
             messages = messageRows,
             files = daos.files,
             blockRows = daos.blocks,
+            verifiedRows = daos.verified,
             settings = daos.settings,
             linkManagers = LinkManagerFactory { self, s ->
-                wrapLinks(DefaultLinkManager(claimedPeerId ?: self, radioNow, s, clock, bytes)).also { links = it }
+                wrapLinks(DefaultLinkManager(claimedPeerId ?: self, radioNow, s, clock, linkBytes)).also { links = it }
             },
             routers = SimRouters(),
             sessions = SimSessions(),
@@ -227,6 +236,10 @@ class SimNode(
     lateinit var gate: AnnounceGate
         private set
 
+    /** The session layer of the latest run. */
+    lateinit var sessions: SessionManager
+        private set
+
     private inner class SimSessions : SessionLayerFactory {
         override fun create(identity: IdentityKeys, mesh: MeshRouter, scope: CoroutineScope) = fail("the runtime has a directory")
 
@@ -236,7 +249,9 @@ class SimNode(
             scope: CoroutineScope,
             directory: PeerDirectory,
             known: (PeerId) -> Boolean,
-        ) = SessionManager(identity, mesh, scope, clock, ownCapabilities = capabilities, known = known, directory = directory, random = bytes)
+            nonces: (LinkId) -> LinkNonces?,
+        ) = SessionManager(identity, mesh, scope, clock, ownCapabilities = capabilities, known = known, directory = directory, random = bytes, nonces = nonces)
+            .also { sessions = it }
     }
 
     private inner class SimRouters : MeshRouterFactory {
@@ -284,6 +299,12 @@ class SimNode(
     suspend fun rename(nickname: String) = daos.identities.setNickname(nickname)
 
     suspend fun chooseAvatar(seed: Int) = check(daos.identities.setAvatarSeed(seed))
+
+    /** The coroutines of this process, jobs without a body included. */
+    fun coroutines(): Int {
+        fun count(job: Job): Int = job.children.sumOf { 1 + count(it) }
+        return count(job!!)
+    }
 
     /** The process dies: memory, timers and links are gone; the database and the vault stay. */
     fun kill() {

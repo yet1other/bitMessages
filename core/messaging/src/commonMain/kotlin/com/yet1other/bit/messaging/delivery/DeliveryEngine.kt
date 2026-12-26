@@ -80,7 +80,18 @@ class DeliveryEngine(
 
     init {
         scope.launch { for (t in transmits) transmit(t) }
-        scope.launch { for (p in persists) statuses.put(p.effect.id, p) }
+    }
+
+    private val persisting = scope.launch { for (p in persists) statuses.put(p.effect.id, p) }
+
+    /**
+     * Ends the run: returns when the Outbox holds the last state ([DeliveryEvent.Stopped]), also what the database refused before.
+     * What it refuses now too is lost: a Delivered then shows as Queued, goes again, and the peer drops the copy. Cancel the scope after it.
+     */
+    suspend fun finish() {
+        offerUntilTaken(DeliveryEvent.Stopped)
+        persisting.join()
+        statuses.writeKept()
     }
 
     /**
@@ -101,6 +112,7 @@ class DeliveryEngine(
             is DeliveryEffect.StartTimer -> timers.start(effect.timer, clock.nowMs() + effect.delayMs)
             is DeliveryEffect.CancelTimer -> timers.cancel(effect.timer)
             is DeliveryEffect.Doubt -> session.doubt(effect.to)
+            DeliveryEffect.Finish -> persists.close()
         }
     }
 

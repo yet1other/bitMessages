@@ -8,7 +8,9 @@ import com.yet1other.bit.domain.chat.HistoryPlace
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.bytes.toBytes
 import com.yet1other.bit.common.state.RandomBytes
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.common.state.WallClock
+import com.yet1other.bit.data.identity.FakeAppPresence
 import com.yet1other.bit.data.FailingDriver
 import com.yet1other.bit.data.chat.DefaultChatDraftRepository
 import com.yet1other.bit.data.chat.DefaultChatRepository
@@ -155,6 +157,7 @@ class NotStoredTest {
             object : MeshRuntime {
                 override val mode = MutableStateFlow(RuntimeMode.Stopped)
                 override fun start() = Unit
+                override suspend fun stop() = Unit
             },
             object : LiveRecording {
                 override fun start() = Unit
@@ -164,7 +167,7 @@ class NotStoredTest {
                 override suspend fun request() = BluetoothPermission.Denied
                 override fun openSettings() = Unit
             },
-            settings, wall,
+            settings, wall, FakeAppPresence(), SystemClocks.monotonic, dispatchers,
         )
     }
 

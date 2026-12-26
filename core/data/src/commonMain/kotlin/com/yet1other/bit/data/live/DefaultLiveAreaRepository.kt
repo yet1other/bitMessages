@@ -24,6 +24,7 @@ import com.yet1other.bit.domain.chat.SendResult
 import com.yet1other.bit.domain.live.LiveArea
 import com.yet1other.bit.domain.live.LiveAreaRepository
 import com.yet1other.bit.domain.live.LiveText
+import com.yet1other.bit.transport.PeerId
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -89,6 +90,9 @@ internal class DefaultLiveAreaRepository(
 
     /** The entry into the area whose [LiveRetention.onAreaEntered] is not done; no mark is written before it is. */
     private var enteredAt: Long? = null
+
+    /** Who was in the area when this phone's own mesh stopped, and when that was. Under [lock]. In memory only: a new process shows them as joined. */
+    private val hereAtStop = HashMap<PeerId, Long>()
 
     /** One [sendAgain] at a time. */
     private val again = Mutex()
@@ -197,6 +201,10 @@ internal class DefaultLiveAreaRepository(
                 inArea = event.inArea
                 inAreaNow.value = inArea
                 val now = wall.nowEpochMs()
+                event.stopped?.let { peer ->
+                    hereAtStop.values.removeAll { now - it > LiveRetention.CLEAR_AFTER_OUT_MS }
+                    hereAtStop[peer] = now
+                }
                 if (before == 0 && inArea > 0) {
                     enteredAt = now
                     markedAt = Long.MIN_VALUE
@@ -205,7 +213,8 @@ internal class DefaultLiveAreaRepository(
                 if (before > 0 && inArea == 0) {
                     // Left before the entry was done: the marks still say when this phone was last out, for the next entry.
                     if (enteredAt == null) databaseCall("mark the Live area as left") { retention.markLeft(now) }
-                    databaseCall("store a Live line") { insertSystem(LiveKind.LEFT, sender = null) }
+                    // Our own stop is no leaving (ADR-054): it writes no line, but the time out of the area counts from here.
+                    if (event.stopped == null) databaseCall("store a Live line") { insertSystem(LiveKind.LEFT, sender = null) }
                 }
             }
             // Nobody sends it again: one that is not stored is not shown.
@@ -252,7 +261,12 @@ internal class DefaultLiveAreaRepository(
                     seenAtMs = now,
                 )
             }
-            is LiveEvent.Joined -> insertSystem(LiveKind.JOINED, packet.sender)
+            is LiveEvent.Joined -> {
+                // Still here after a short stop of our own: nobody joined. Later it is a new visit, as for the history.
+                val stoppedAt = hereAtStop.remove(PeerId.of(packet.sender.fingerprint.copyOf(PeerId.SIZE)))
+                if (stoppedAt != null && wall.nowEpochMs() - stoppedAt <= LiveRetention.CLEAR_AFTER_OUT_MS) return
+                insertSystem(LiveKind.JOINED, packet.sender)
+            }
         }
     }
 

@@ -5,12 +5,13 @@ import com.arkivanov.decompose.router.panels.ChildPanels
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackHandlerOwner
+import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.about.AboutComponent
 import com.yet1other.bit.feature.tab.settings.page.appearance.AppearanceComponent
 import com.yet1other.bit.feature.tab.settings.page.backgrounds.ChatBackgroundsComponent
-import com.yet1other.bit.feature.tab.settings.list.SettingsComponent
 import com.yet1other.bit.feature.tab.settings.page.chats.ChatsAndMediaComponent
 import com.yet1other.bit.feature.tab.settings.page.licenses.LicensesComponent
+import com.yet1other.bit.feature.tab.settings.page.network.NetworkComponent
 import com.yet1other.bit.feature.tab.settings.page.notifications.NotificationsComponent
 import com.yet1other.bit.feature.tab.settings.page.privacy.PrivacyComponent
 
@@ -28,13 +29,12 @@ interface SettingsPanelComponent : BackHandlerOwner {
     fun onBackClicked()
 
     /**
-     * The open subpage; [page] lets the list mark it when both are shown. Only pages with a Default are here: the
-     * Network page (contract and Preview in feature:tab:settings) joins with its milestone, as one more
-     * [SettingsComponent.Page] and one more class.
+     * The open subpage; [page] lets the list mark it when both are shown. Only pages with a Default are here.
      */
     sealed class Details(val page: SettingsComponent.Page) {
         class Privacy(val component: PrivacyComponent) : Details(SettingsComponent.Page.Privacy)
         class Notifications(val component: NotificationsComponent) : Details(SettingsComponent.Page.Notifications)
+        class Network(val component: NetworkComponent) : Details(SettingsComponent.Page.Network)
         class ChatsAndMedia(val component: ChatsAndMediaComponent) : Details(SettingsComponent.Page.ChatsAndMedia)
         class Appearance(val component: AppearanceComponent) : Details(SettingsComponent.Page.Appearance)
         class About(val component: AboutComponent) : Details(SettingsComponent.Page.About)

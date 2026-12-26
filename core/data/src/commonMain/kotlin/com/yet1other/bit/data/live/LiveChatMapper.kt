@@ -67,6 +67,7 @@ private fun LiveEntries.author(fingerprint: ByteArray): Peer {
         seed = if (announced) peer_avatar_seed else avatar_seed,
         lastSeen = peer_last_seen,
         known = peer_user_wrote == 1L,
+        verified = peer_verified,
         blocked = false, // the query leaves them out
     )
 }

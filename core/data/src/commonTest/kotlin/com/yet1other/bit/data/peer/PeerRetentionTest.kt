@@ -3,6 +3,7 @@ package com.yet1other.bit.data.peer
 import com.yet1other.bit.common.AppDispatchers
 import com.yet1other.bit.common.bytes.toBytes
 import com.yet1other.bit.database.AppDatabase
+import com.yet1other.bit.database.chat.ProvenPeer
 import com.yet1other.bit.database.di.DatabaseDaos
 import com.yet1other.bit.database.driver.DriverResult
 import com.yet1other.bit.data.live.NoMessaging
@@ -36,7 +37,7 @@ class PeerRetentionTest {
 
     @Test
     fun aVerifiedPeerAContactAndABlockedOneStayForGood() {
-        val stranger = peerOf(PeerId(1).toDomain(), "Alex", null, lastSeen = 0, known = false, blocked = false)
+        val stranger = peerOf(PeerId(1).toDomain(), "Alex", null, lastSeen = 0, known = false, blocked = false, verified = false)
         assertFalse(stranger.staysForGood())
         assertTrue(stranger.copy(verified = true).staysForGood())
         assertTrue(stranger.copy(favorite = true).staysForGood())
@@ -57,6 +58,22 @@ class PeerRetentionTest {
         assertEquals(1, sweep.sweep(40 * day) { it.copy(favorite = it.id.value != 2L).staysForGood() })
 
         assertEquals(listOf(1L, 3L), daos.left())
+    }
+
+    @Test
+    fun aVerifiedPeerStaysUntilItIsTakenBack() = runTest {
+        val daos = daos()
+        val keys = { n: Long -> ProvenPeer(n.toBytes(), n.toBytes().copyOf(32), ByteArray(32), ByteArray(32)) }
+        for (n in 1L..2L) daos.chats.recordPeer(keys(n), nowMs = 0)
+        assertTrue(daos.verified.verify(1L.toBytes(), 1L.toBytes().copyOf(32), atMs = 0))
+        daos.sweptBefore(40 * day)
+        val sweep = PeerRetention(daos.peers, messaging, daos.settings)
+        assertEquals(1, sweep.sweep(40 * day))
+        assertEquals(listOf(1L), daos.left())
+
+        daos.verified.unverify(1L.toBytes())
+        assertEquals(1, sweep.sweep(40 * day + day / 4))
+        assertEquals(emptyList(), daos.left())
     }
 
     @Test

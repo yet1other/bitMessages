@@ -3,6 +3,7 @@ package com.yet1other.bit.transport.link
 import com.yet1other.bit.common.state.MonotonicClock
 import com.yet1other.bit.common.state.RandomBytes
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.LinkRole
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.transport.radio.BleRadio
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -51,7 +53,7 @@ class StaleDuplicateTest {
         private val remote get() = RadioDeviceRef.Remote("phone-${other.id}")
         private var scan: Job? = null
         private var nonce = id.hashCode()
-        val links = DefaultLinkManager(id, this, scope, MonotonicClock(now), RandomBytes { n -> nonce++.let { v -> ByteArray(n) { (v shr (8 * (it % 4))).toByte() } } })
+        val links = DefaultLinkManager(id, this, scope, MonotonicClock(now), RandomBytes { n -> nonce++.let { v -> ByteArray(n) { if (it < 4) (v shr (8 * it)).toByte() else id.value.toByte() } } })
 
         fun deliver(event: RadioEvent) {
             channel.trySend(event)
@@ -124,6 +126,14 @@ class StaleDuplicateTest {
         return low to high
     }
 
+    /** The one link each phone kept is the same: each has the other's nonces the other way round. */
+    private fun assertCrossed(low: Phone, high: Phone, message: String) {
+        val a = assertNotNull(low.links.links.value.values.single().nonces)
+        val b = assertNotNull(high.links.links.value.values.single().nonces)
+        assertEquals(a, LinkNonces(sent = b.received, received = b.sent), message)
+        assertNotEquals(a, b, message)
+    }
+
     private fun TestScope.waitFor(limitMs: Long, done: () -> Boolean): Long? {
         val start = currentTime
         while (currentTime - start < limitMs) {
@@ -154,6 +164,7 @@ class StaleDuplicateTest {
         val (lowLink, highLink) = low.ready() to high.ready()
         advanceTimeBy(120_000)
         assertEquals(lowLink to highLink, low.ready() to high.ready(), "and both keep it")
+        assertCrossed(low, high, "after the refused one")
         assertEquals(2, high.connects)
     }
 
@@ -169,6 +180,7 @@ class StaleDuplicateTest {
             assertNotNull(high.ready(), "offset $offsetMs")
             assertEquals(1, low.connections.count { it.open }, "offset $offsetMs: both kept the same one")
             assertEquals(LinkRole.Central, low.links.links.value.values.single().role, "offset $offsetMs")
+            assertCrossed(low, high, "offset $offsetMs")
             low.links.stop()
             high.links.stop()
             advanceTimeBy(5_000)

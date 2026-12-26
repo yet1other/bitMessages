@@ -106,18 +106,24 @@ Inner payloads (first byte of the Noise plaintext; all TLV):
 | 0x03 | READ | readUpTo(16) |
 | 0x04 | REACTIONS | eventId(16), target(16), version(8), emoji list (0..8 emoji, 1..35 B UTF-8 each, each one emoji of ADR-035 rule 1; the receiver skips a well-formed entry of up to 64 B it does not know) |
 | 0x05 | PEER_STATE | protocolVersion, capabilities (fastTransfer kinds, needsPairing), favorite flag, statusText (≤ 60 B), avatarHash |
-| 0x06 | LINK_BIND | linkNonce(16) of the link this was sent on |
+| 0x06 | LINK_BIND | `81` nonce(16): the one of the LINK_HELLO the sender **got** on this link; the receiver compares it with the one it sent. Binds only with 0 hops, on the peer's own link, in the current session. Once per link and session, again without a hop ack: 5 s apart, 4 tries ([ADR-013](adr/013-verification.md)) |
 | 0x07 | AVATAR_REQUEST / 0x08 AVATAR | hash / image (≤ 8 KiB, metadata stripped) |
 | 0x09 | DELETE | eventId(16), targets (16 B each, 1..32) |
 | 0x0A | TYPING | state(1); direct link only, never stored or retried |
 | 0x0B-0x0D | TALK_OFFER, TALK_ANSWER, TALK_END | talkId(8), key(32), codec, result, reason; direct link only, never stored ([ADR-047](adr/047-live-talk.md), not implemented); 0x0E held for turns |
-| 0x10-0x12 | VERIFY_REQUEST, VERIFY_CONFIRM, VERIFY_REJECT | oneTimeValue(16) |
+| 0x10 | VERIFY_REQUEST | `81` V(16), the one-time value of the scanned code. Only over a bound link, as the next two; elsewhere dropped and counted. Repeated every 3 s for 60 s |
+| 0x11 | VERIFY_CONFIRM | `81` V(16) |
+| 0x12 | VERIFY_REJECT | `81` V(16), `82` reason(1): 1 different code; 2 and every other value: V unknown, old or used |
 | 0x13 | MEDIA_MESSAGE | messageId(16), senderSeq(4), sentAt(8), mime, size(4), parts(1), sha256(32); audio: codec(1), durationMs(4), waveform; a photo: width and height, blurhash, caption (≤ 1 024 B), album id, index and count; replyTo, readUpTo ([ADR-040](adr/040-voice-note-format.md) amendment 1, [ADR-049](adr/049-photos-and-files.md) §2) |
 | 0x14 | MEDIA_PART | partId(16), messageId(16), index(1), data (1..8 192 B) |
 | 0x15 | EDIT | eventId(16), target(16), version(8), text (1..4 096 B; for a photo the caption, may be empty) ([ADR-048](adr/048-message-features.md)); 0x16 PIN and 0x17 LISTENED reserved |
 | 0x20 | FILE_OFFER | messageId(16), senderSeq(4), sentAt(8), name (≤ 255 B), size(8), sha256(32), fileKey(32), chunkSize(2), version(8), caption, replyTo, readUpTo ([ADR-049](adr/049-photos-and-files.md) §3 and amendment; only to a peer with bit 8 of moreFeatures) |
 | 0x21, 0x22, 0x24, 0x25 | FILE_ACCEPT, FILE_DECLINE, FILE_COMPLETE, FILE_CANCEL | eventId(16), messageId(16), version(8), offer(8); accept: nextChunk(4); cancel: reason(1). 0x23 is free |
 | 0x30-0x33 | GROUP_INVITE, GROUP_KEY_UPDATE, SYNC_INVENTORY, SYNC_DATA | signed roster, epoch key, ids, ciphertexts |
+
+**Not on the air: the QR code of verification.** Text, `BM1:` and Base45 of `ver(1) noiseKey(32) signingKey(32) V(16) signature(64)`, 222
+characters. The signature domain is `bitmessage/verify/1`. A reader takes nothing else: another length, version or a trailing byte is no code.
+The check code of the two phones is never sent; how it is computed: ADR-013, amendment.
 
 ## 5.6 Fragmentation
 
@@ -144,7 +150,7 @@ Inner payloads (first byte of the Noise plaintext; all TLV):
 | Private text | 4 096 B UTF-8 (fragmented) |
 | Live area text | 500 B (single packet) |
 | Nickname | 32 B; status text 60 B |
-| Group | 16 members (ADR-024), name 48 B |
+| Group | 50 members ([ADR-061](adr/061-groups.md)), name 48 B |
 | Photo | 128 KiB, in parts, relays too ([ADR-049](adr/049-photos-and-files.md)) |
 | File over Bluetooth | 1 MB, direct link only; no relayed file data (ADR-023, ADR-049) |
 | Avatar | 8 KiB |

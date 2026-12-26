@@ -58,6 +58,7 @@ class IosApp {
         radio = { appleBleRadio() },
         bluetooth = { nativeBluetoothAccess(lifecycle) },
         notifications = { nativeNotificationAccess(lifecycle) },
+        inFront = inFront,
         graphStarted = { graph ->
             // Never locked here: the system hides the text itself ("Show Previews").
             messageActions = graph.notifyAboutMessages(

@@ -52,4 +52,7 @@ internal class Blocks(private val rows: BlockDao) {
 internal class SessionPastBlocks(private val session: SessionLayer, private val blocks: Blocks) : SessionLayer by session {
     override suspend fun send(peer: PeerId, inner: ByteArray): SessionSendResult =
         if (peer in blocks) SessionSendResult.NoSession else session.send(peer, inner)
+
+    override suspend fun sendBound(to: PeerId, inner: ByteArray): SessionSendResult =
+        if (to in blocks) SessionSendResult.NoSession else session.sendBound(to, inner)
 }

@@ -25,6 +25,8 @@ import com.yet1other.bit.database.peer.DefaultPeerDao
 import com.yet1other.bit.database.peer.PeerDao
 import com.yet1other.bit.database.saved.DefaultSavedDao
 import com.yet1other.bit.database.saved.SavedDao
+import com.yet1other.bit.database.verify.DefaultVerifyDao
+import com.yet1other.bit.database.verify.VerifyDao
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Binds
@@ -68,6 +70,9 @@ abstract class DatabaseBindings {
     @Binds
     internal abstract val DefaultBlockDao.bindBlockDao: BlockDao
 
+    @Binds
+    internal abstract val DefaultVerifyDao.bindVerifyDao: VerifyDao
+
     companion object {
         /**
          * One database per process; the driver opens the file on first query. While iOS keeps the file closed there is no
@@ -97,6 +102,7 @@ class DatabaseDaos(
     val drafts: ChatDraftDao,
     val files: FileDao,
     val blocks: BlockDao,
+    val verified: VerifyDao,
 ) {
     companion object {
         fun create(database: AppDatabase, dispatchers: com.yet1other.bit.common.AppDispatchers) = DatabaseDaos(
@@ -111,6 +117,7 @@ class DatabaseDaos(
             drafts = DefaultChatDraftDao(database, dispatchers),
             files = DefaultFileDao(database, dispatchers),
             blocks = DefaultBlockDao(database, dispatchers),
+            verified = DefaultVerifyDao(database, dispatchers),
         )
     }
 }

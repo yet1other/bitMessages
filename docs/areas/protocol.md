@@ -112,6 +112,24 @@
   both phones keep the same one (`FileTransferSimTest.withTwoLinksBothSidesUseTheSameOne`). The transfer needs no choice of its own.
 - 2026-12-25 (files): no event of a transfer is lost in a full mailbox: all but the ticks wait for room, and the grants bound what waits. The word
   that a frame went to the radio is the exception (it comes from the writer): a tick fills the queue again after 10 s.
+- 2026-12-25 (`MeshRuntime.stop`): `start()` and `stop()` go into one queue and run one after the other, so the last call wins. A start does not hold
+  the queue: a stop behind it cancels it. `start()` returns before `mode` is Starting. Everything but the link manager is new per run.
+- The link manager is kept over every run. The radio reports Bluetooth on or off only when it changes, so a new manager would never scan; and a
+  stopped manager still hangs up a phone that connects late (the one radio command possible after a stop).
+- Order of a stop: links close (2 s at most, we wait 2.1 s) while the stack still runs, then the run's coroutines are joined, then
+  `DeliveryEngine.finish()` writes Sending back to Queued (0.2 s at most), then `SessionLayer.close()` zeroes the keys of sessions and handshakes, then
+  what is still Sending is put back under `outboxLock`. A send asks for its first status under the same lock (`firstStatus`), so none stays Sending.
+  A text behind a Bulk frame that never went (`onWritten` does not run) comes back this way too.
+- Files at a stop: `FileOffers.detach` takes the transfer away, else orders pile up in the channel of the dead run. `attach` of the next run goes on with
+  what comes here, from the last whole block on the disk; an own file goes on when its peer asks again over the new session.
+- The Live pump belongs to the process, not to the run: what waits at a stop, and the last `AreaChanged(0)`, still arrive.
+- The return of `stop()` does not mean a silent radio (the scan and the GATT server end a little later): the wipe cuts the radio first. A sealed database
+  neither holds a stop nor lets a start reach the radio (`StopStartMediaSimTest`).
+- 2026-12-26 (ADR-054 amendment): `DefaultIdentityRepository` starts and stops the mesh by `meshWish` (core:data/identity). Three answers, not two: what cannot be
+  read is Keep, so a failed read neither starts nor stops. Refused keys and location off (Android 10 and 11) are Keep too.
+- A process suspended in the 30 s wakes with the wait over, before the screen is told: a wait that ended late gives the screen 5 s more.
+- `AreaChanged.stopped` names a peer that our own stop took out of the count: no "You left the area", and no "joined" when it is back within 5 min (memory only), but `markLeft` is written, so the next entry clears after 5 min away as always.
+- Where we are the peripheral a stop has no drain and no goodbye (`docs/areas/radio.md`). Queued texts lose nothing but time (`StopStartSimTest`).
 
 ## Pitfalls
 - Over relays an ack always goes 3 times, also with no loss (its hop ack never comes back). A bound on sealed packets must
@@ -268,6 +286,23 @@
 - 2026-12-25 (ADR-060): Sends write their rows and tell delivery under `outboxLock`, or a block could cancel an entry before delivery hears that it exists. A new
   kind of send goes through `sending`. A start waits for a send that holds the lock.
 - 2026-12-25 (ADR-060): For a blocked sender the entry goes between SENT and QUEUED for 72 h, as with a peer that is away. A test must not expect SENT all the time.
+- 2026-12-26 (ADR-013): who is near is `SessionLayer.bound` and `InboundPayload.bound`, never `hops == 0`, `neighbors` or `neighborLinks`: any phone on the way can
+  change a hop count or name another neighbor. LINK_BIND carries the nonce the sender GOT on the link; the receiver compares it with the one it SENT on the ingress
+  link. It ends in `SessionManager` and never reaches the inbox. A receiver that does not see the link yet gives no hop ack, so it comes again (5 s, 4 tries).
+  A phone that also copies the LINK_HELLOs passes; there the person who compares the check code is the defence.
+- 2026-12-26 (ADR-013): `Verifier` lives as long as the process, its rules are in `VerifyReducer`. An event of a neighbor may be dropped (the phone that scans asks
+  again after 3 s), every other one goes through `take` or `surely`. V, codes and numbers have a `toString` of their own; do not log a state or an event as text.
+- 2026-12-26: LINK_BIND is one more sealed packet per phone and new link. A sim that counts sealed packets counts it, and it moved the luck of the seeds: links that
+  reopen under loss or duplicates are as many as before (150 seeds each way), but at other seeds. `FirstContactAckTest` meets its lost ack at 40 ms per write, not at 60 any more.
+- 2026-12-26: The links, their nonces and the packets reach `SessionManager` by different ways, so a right LINK_BIND can be ahead of what the phone sees. It is hop-acked
+  only when it is taken or can never be right (hops, old epoch, malformed, another nonce on a link that is known); else the peer sends it again. A `Reach` in the
+  mailbox can be older than the bind: compare with `neighborLinks.value`, not with the event.
+- 2026-12-26: The check code is PBKDF2-HMAC-SHA512, 200 000 rounds, password `bitmessage/check-code/1` + the two whole fingerprints in byte order, salt V, first 4 bytes. About
+  0.2 s on the JVM, 0.07 s on Apple: only in the flows, for the one question that is shown and once per scan. cryptography-kotlin takes the password as UTF-8 text on the
+  JVM and has no PBKDF2 for CryptoKit, hence `pbkdf2Sha512` of our own.
+- 2026-12-26: In a simulation lost acks alone never let a message wait for its second backoff: each ack timeout calls `doubt`, the new session releases what waits. Lose the
+  handshakes too. A test that hangs on a link that stays up must wait for the link, not pick a seed; `SimNode` gives the link manager a random source of its own.
+- 2026-12-26: `stop()` ends only when the link manager is down (it asks again every 2.1 s); a start behind it waits. `VoiceClock` is one per process.
 
 ## Open items
 - When a duplicate link closes, one phone can see no Ready link for some ms. It resets its session, the other one keeps

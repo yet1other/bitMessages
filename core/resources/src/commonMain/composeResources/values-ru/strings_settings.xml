@@ -33,6 +33,9 @@
     <string name="settings_notif_summary_shown">текст на заблокированном экране</string>
     <string name="settings_network_summary_both">Bluetooth-сеть и быстрая передача включены</string>
     <string name="settings_network_summary_mesh">Bluetooth-сеть включена</string>
+    <!-- The line under Network while it has no fast transfer: the switch "Work in the background" is on or off. -->
+    <string name="settings_network_summary_background">Работает в фоне</string>
+    <string name="settings_network_summary_open">Только пока приложение открыто</string>
     <string name="settings_network_summary_off">Bluetooth выключен</string>
     <string name="settings_network_warning_label">Сеть. Внимание: Bluetooth выключен</string>
     <plurals name="settings_paired_short">
@@ -119,6 +122,9 @@
     <string name="settings_mesh">Bluetooth-сеть</string>
     <string name="settings_mesh_on">Обязательно. Без неё приложение не работает.</string>
     <string name="settings_mesh_off">Выключено. Приложение не находит собеседников.</string>
+    <!-- The mesh keeps working after the user leaves the app. -->
+    <string name="settings_background">Работа в фоне</string>
+    <string name="settings_background_summary">Если выключить, сообщения приходят и уходят, только пока приложение открыто. Когда оно закрыто, телефон не передаёт чужие сообщения.</string>
     <string name="settings_fast">Быстрая передача</string>
     <string name="settings_fast_summary">Фото и файлы больше 1 МБ, когда собеседник рядом</string>
     <string name="settings_battery">Режим батареи</string>
@@ -193,7 +199,7 @@
     <string name="settings_photo_take">Сделать фото</string>
     <string name="settings_photo_gallery">Выбрать из галереи</string>
     <string name="settings_photo_remove">Удалить фото</string>
-    <string name="settings_photo_note">Его видят ваши собеседники. Заблокированные его не получают.</string>
+    <string name="settings_photo_note">Его видят люди рядом, в том числе заблокированные.</string>
     <string name="settings_crop_title">Переместите и масштабируйте</string>
     <string name="settings_crop_area_label">Кадрирование фото. Перетащите, чтобы сдвинуть, сведите пальцы, чтобы изменить масштаб.</string>
     <string name="settings_crop_zoom">Масштаб</string>

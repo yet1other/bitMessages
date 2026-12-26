@@ -76,7 +76,7 @@ class PreviewOutboxComponent(state: State = State.Normal) : OutboxComponent {
             colorIndex: Int,
             preview: Preview,
             reason: Reason,
-            timeLeft: TimeLeft,
+            timeLeft: TimeLeft?,
             group: Boolean = false,
             progress: Float? = null,
             failed: Boolean = false,
@@ -100,7 +100,7 @@ class PreviewOutboxComponent(state: State = State.Normal) : OutboxComponent {
         fun sam(preview: Preview, reason: Reason, hours: Int) =
             item("02", SAM, "Sam K.", 5, preview, reason, TimeLeft.FailsIn(hours))
 
-        fun mariam(reason: Reason, timeLeft: TimeLeft, failed: Boolean = false) = item(
+        fun mariam(reason: Reason, timeLeft: TimeLeft?, failed: Boolean = false) = item(
             "03", MARIAM, "Mariam Beridze", 0, Preview.Text("See you at the north gate at 18:00"), reason, timeLeft,
             failed = failed,
         )
@@ -125,7 +125,7 @@ class PreviewOutboxComponent(state: State = State.Normal) : OutboxComponent {
                     campB(Reason.WaitingForMembers(7), progress = 0f),
                 )
                 State.Error -> listOf(
-                    mariam(Reason.TimeLimitEnded, TimeLeft.NotDeliveredAfter(72), failed = true),
+                    mariam(Reason.NotDelivered, timeLeft = null, failed = true),
                     item(
                         "05", CAMP_B, "Camp B", 6, Preview.Text("Water point is closed tonight"),
                         Reason.NotDeliveredTo(4), TimeLeft.PartlyDelivered(3, 7), group = true, failed = true,

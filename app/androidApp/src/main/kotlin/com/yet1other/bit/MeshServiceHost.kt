@@ -3,16 +3,25 @@ package com.yet1other.bit
 import android.content.Intent
 import android.os.PowerManager
 import android.os.UserManager
+import com.yet1other.bit.common.Log
 import com.yet1other.bit.domain.device.BluetoothPermission
 import com.yet1other.bit.domain.identity.IdentityState
+import com.yet1other.bit.domain.storage.storing
 import com.yet1other.bit.messaging.RuntimeMode
 import com.yet1other.bit.service.MeshServiceController
 import com.yet1other.bit.service.MeshServiceFollower
+import com.yet1other.bit.service.MeshStopWakeLock
 import com.yet1other.bit.service.MeshSystemStart
 import com.yet1other.bit.service.RadioStateReporter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -29,6 +38,20 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     val radioState = RadioStateReporter(screenOn = { app.getSystemService(PowerManager::class.java).isInteractive })
     private var service: MeshService? = null
 
+    /** The notification has its action: the mesh works in the background now (ADR-054, amendment 2026-12-25). */
+    var canTurnOffInBackground: Boolean = false
+        private set
+    private var followingSetting: Job? = null
+
+    private val wakeLock by lazy {
+        app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bitMessages:mesh-stop")
+            .apply { setReferenceCounted(false) }
+    }
+    private val stopWakeLock = MeshStopWakeLock(
+        acquire = { wakeLock.acquire(MeshStopWakeLock.LIMIT_MILLIS) },
+        release = { wakeLock.release() },
+    )
+
     private val controller = MeshServiceController(
         start = { app.startForegroundService(Intent(app, MeshService::class.java)) },
         // No service here yet: the start is still on its way. Stopping it now would crash the app (the system wants
@@ -37,15 +60,22 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     )
 
     private val follower = MeshServiceFollower(scope, controller) {
-        combine(app.graph.meshRuntime.mode, radioState.startedActivities, app.bluetooth.permission) { mode, started, permission ->
+        combine(app.graph.meshRuntime.mode, radioState.startedActivities, app.bluetooth.permission, comingUp()) { mode, started, permission, comingUp ->
             MeshServiceFollower.Inputs(
-                meshRunning = mode == RuntimeMode.Foreground,
+                mode = mode,
                 inForeground = started > 0,
                 // LocationOff (Android 10 and 11): the permission is granted, only scans have to wait.
                 permitted = permission == BluetoothPermission.Granted || permission == BluetoothPermission.LocationOff,
+                comingUp = comingUp,
             )
         }
     }
+
+    /** Until the setting is read it counts as on: the first answer must not wait for the database. */
+    private fun comingUp() = combine(
+        app.graph.identityRepository.state,
+        app.graph.settingsRepository.meshOn.onStart { emit(true) }.catch { emit(false) },
+    ) { identity, on -> on && (identity is IdentityState.Loading || identity is IdentityState.Ready) }
 
     private val systemStart = MeshSystemStart(
         unlocked = { app.getSystemService(UserManager::class.java).isUserUnlocked },
@@ -58,6 +88,8 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
         wiping = { follower.stoppedForWipe },
         permitted = { app.bluetooth.permission.value == BluetoothPermission.Granted },
         meshOn = { app.graph.settingsRepository.meshOn.first() },
+        // The graph exists once appReady said so.
+        backgroundMesh = flow { emitAll(app.graph.settingsRepository.backgroundMesh) },
         identityReady = { app.graph.identityRepository.state.first { it !is IdentityState.Loading } is IdentityState.Ready },
         meshRunning = { app.graph.meshRuntime.mode.first { it in SETTLED } == RuntimeMode.Foreground },
     )
@@ -65,10 +97,42 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     /** The first one starts to observe, so a process without an activity never builds the graph for the service. */
     fun activityStarted() {
         radioState.activityStarted()
+        follow()
+    }
+
+    private fun follow() {
         follower.follow()
+        if (followingSetting != null || follower.stoppedForWipe) return
+        followingSetting = scope.launch {
+            val backgroundMesh = app.graph.settingsRepository.backgroundMesh.catch { emit(false) }.distinctUntilChanged()
+            launch { stopWakeLock.follow(radioState.inFront, backgroundMesh, app.graph.meshRuntime.mode) }
+            backgroundMesh.collect { on ->
+                canTurnOffInBackground = on
+                if (controller.wanted) service?.showAgain()
+            }
+        }
+    }
+
+    /**
+     * The action of the notification ([MeshBackgroundReceiver]). It changes the setting alone; who owns the mesh stops it, at once when
+     * the app has been away for long, and the service ends with the mesh. [done] ends the broadcast.
+     */
+    fun turnOffInBackground(done: () -> Unit) {
+        radioState.startedBySystem()
+        if (app.start !is AppStart.Ready || follower.stoppedForWipe) return done()
+        scope.launch {
+            try {
+                storing(onNotStored = { Log.w(TAG, "work in the background is still on: not stored") }) {
+                    app.graph.settingsRepository.setBackgroundMesh(false)
+                }
+            } finally {
+                done()
+            }
+        }
     }
 
     fun activityStopped(recreating: Boolean) {
+        if (!recreating && radioState.startedActivities.value == 1) follower.leaves()
         radioState.activityStopped(recreating)
     }
 
@@ -77,7 +141,11 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
      * process restarts next). A start still on its way stops itself in [onStartCommand], and no start without an
      * activity brings it back until a launch is Ready again ([launchReady]).
      */
-    fun stopForWipe() = follower.stopForWipe()
+    fun stopForWipe() {
+        followingSetting?.cancel()
+        followingSetting = null
+        follower.stopForWipe()
+    }
 
     /** The launch is Ready: after one that finished an interrupted wipe, the service may follow the new graph. */
     fun launchReady() = follower.launchReady()
@@ -91,7 +159,7 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
             try {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.startFromBackground()
-                    follower.follow()
+                    follow()
                 }
             } finally {
                 done()
@@ -113,7 +181,9 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
                 if (systemStart.decide() == MeshSystemStart.Result.Go) {
                     controller.adopt()
                     service = started
-                    follower.follow()
+                    follow()
+                    // The setting may be known already, and the first notification was made without it.
+                    started.showAgain()
                 } else if (service == null) {
                     started.stopSelf(startId)
                 }
@@ -127,7 +197,12 @@ internal class MeshServiceHost(private val app: BitMessageApplication) {
     }
 
     private companion object {
-        /** The modes a starting mesh ends in; Stopped is the mode before it starts. */
+        const val TAG = "MeshService"
+
+        /**
+         * The modes a starting mesh ends in. Stopped is the mode before it starts, also after a stop in this process; a wait that a stop
+         * overtakes ends in [MeshSystemStart], with the setting or its time limit.
+         */
         val SETTLED = setOf(RuntimeMode.Foreground, RuntimeMode.NoIdentity, RuntimeMode.Locked, RuntimeMode.Failed)
     }
 }

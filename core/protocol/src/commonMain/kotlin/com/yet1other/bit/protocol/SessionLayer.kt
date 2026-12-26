@@ -3,6 +3,7 @@ package com.yet1other.bit.protocol
 import com.yet1other.bit.mesh.MeshRouter
 import com.yet1other.bit.mesh.PeerDirectory
 import com.yet1other.bit.transport.LinkId
+import com.yet1other.bit.transport.LinkNonces
 import com.yet1other.bit.transport.PeerId
 import com.yet1other.bit.vault.IdentityKeys
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,18 @@ interface SessionLayer {
     /** Seals [inner] for [to] and hands it to the mesh. Suspends only for the session owner's turn. */
     suspend fun send(to: PeerId, inner: ByteArray): SessionSendResult
 
+    /**
+     * [send] only over the link that [to] proved to be at the other end of ([bound]): never over a relay or another link. NoRoute when there is none.
+     * The default, for test doubles of other modules, has none.
+     */
+    suspend fun sendBound(to: PeerId, inner: ByteArray): SessionSendResult = SessionSendResult.NoRoute
+
+    /**
+     * The Ready link of each peer that proved in its session, with LINK_BIND, to be at the other end of it (ADR-013). It is gone with the link and
+     * with the session, and stays over a renewal of the session with the same keys.
+     */
+    val bound: StateFlow<Map<PeerId, LinkId>> get() = NO_LINKS
+
     /** Opened inner payloads, after the replay window. */
     val received: Flow<InboundPayload>
 
@@ -27,6 +40,14 @@ interface SessionLayer {
      * peer has a link of its own or something of it opened lately. Never suspends; the session stays in use meanwhile.
      */
     fun doubt(peer: PeerId) = Unit
+
+    /**
+     * Ends every session and handshake of a run that is over and zeroes their keys. What an earlier handshake or a
+     * crypto provider copied is left to the garbage collector, and the identity keys stay with their owner. Call it only once the scope of this layer
+     * is cancelled and joined: the keys have one owner. A [send] that still waits, or comes later, gets an answer and
+     * sends nothing. No default: an implementation with keys must not forget it.
+     */
+    fun close()
 
     /** Peers with an Established session: M2 reachability ("Nearby") and the lock icon. */
     val established: StateFlow<Set<PeerId>>
@@ -49,9 +70,14 @@ interface SessionLayer {
     val capabilities: StateFlow<Map<PeerId, PeerCapabilities>> get() = NO_CAPABILITIES
 }
 
+private val NO_LINKS: StateFlow<Map<PeerId, LinkId>> = MutableStateFlow(emptyMap())
 private val NO_CAPABILITIES: StateFlow<Map<PeerId, PeerCapabilities>> = MutableStateFlow(emptyMap())
 
-class InboundPayload(val from: PeerId, val hops: Int, val ingress: LinkId, val inner: ByteArray)
+/**
+ * [bound]: it came over the link of [SessionLayer.bound], with no hop between, and opened with the keys of the current session. Only this says that
+ * the peer is near: [hops] can be changed by any phone on the way.
+ */
+class InboundPayload(val from: PeerId, val hops: Int, val ingress: LinkId, val inner: ByteArray, val bound: Boolean = false)
 
 /**
  * A peer whose `PeerId` the handshake proved: fingerprint = SHA-256(domain ‖ noiseKey ‖ signingKey). [epoch]
@@ -112,6 +138,9 @@ data class SessionCounters(
     val doubtsDropped: Long = 0,
     /** New sessions never told to [SessionLayer.peers]. */
     val peersDropped: Long = 0,
+    /** LINK_BINDs that bound their link, and those that bound nothing: relayed, malformed, of an old session or with another nonce. */
+    val linksBound: Long = 0,
+    val bindsRefused: Long = 0,
 )
 
 /** Builds the session layer of one runtime run, for the identity the vault returned. */
@@ -120,7 +149,8 @@ fun interface SessionLayerFactory {
 
     /**
      * [directory]: who can be reached, so when a session ends. [known]: the user wrote to this peer (any thread), so
-     * strangers never take its place. A factory without this one has sessions with neighbors only.
+     * strangers never take its place. [nonces]: those of a Ready link, null while it is not one. A factory without this one has sessions
+     * with neighbors only.
      */
     fun create(
         identity: IdentityKeys,
@@ -128,5 +158,6 @@ fun interface SessionLayerFactory {
         scope: CoroutineScope,
         directory: PeerDirectory,
         known: (PeerId) -> Boolean,
+        nonces: (LinkId) -> LinkNonces?,
     ): SessionLayer = create(identity, mesh, scope)
 }

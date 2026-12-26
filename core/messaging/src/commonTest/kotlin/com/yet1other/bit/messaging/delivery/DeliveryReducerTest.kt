@@ -81,6 +81,22 @@ class DeliveryReducerTest {
     }
 
     @Test
+    fun aStopPutsWhatHasNoHopAckBackToQueuedAndIsTheLastWordOfTheRun() {
+        val r = written(1)
+        r.on(DeliveryEvent.Enqueued(id(2), sam), DeliveryEvent.Transmitted(id(2), sent(102)), DeliveryEvent.HopAcked(listOf(102))).take()
+        assertEquals(DeliveryStatus.Sent, r.status(id(2)))
+
+        r.on(DeliveryEvent.Stopped)
+        assertEquals(
+            listOf(DeliveryEffect.Persist(id(1), DeliveryStatus.Queued), DeliveryEffect.Finish),
+            r.take(),
+            "a Sent one stays Sent",
+        )
+        r.on(DeliveryEvent.Timer(DeliveryTimer.HopAckTimeout(id(1))), DeliveryEvent.Transmitted(id(1), sent(5)), DeliveryEvent.LinkDropped(linkA))
+        assertEquals(emptyList(), r.take())
+    }
+
+    @Test
     fun aFragmentedMessageIsSentOnlyWhenEveryPacketIsHopAcked() {
         val r = run().on(DeliveryEvent.Reachable(setOf(sam)), DeliveryEvent.Enqueued(id(1), sam))
         r.on(DeliveryEvent.Transmitted(id(1), sent(1, 2, 3))).take()
@@ -447,7 +463,7 @@ class DeliveryReducerTest {
                         later += now + 100 to DeliveryEvent.HopAcked(listOf(sent))
                         if (effect.id == text && ++textSends == 2) later += now + 1_000 to DeliveryEvent.Acked(listOf(text), sam)
                     }
-                    is DeliveryEffect.Persist, is DeliveryEffect.Doubt -> Unit
+                    is DeliveryEffect.Persist, is DeliveryEffect.Doubt, DeliveryEffect.Finish -> Unit
                 }
             }
         }

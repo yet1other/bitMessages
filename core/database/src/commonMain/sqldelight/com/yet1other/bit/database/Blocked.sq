@@ -33,7 +33,7 @@ deleteBlocked:
 DELETE FROM blocked_peer WHERE peer_id = ?;
 
 blockedPeers:
-SELECT b.peer_id, b.since, coalesce(p.nickname, b.nickname) AS nickname, p.avatar_seed, p.last_seen,
+SELECT b.peer_id, b.since, coalesce(p.nickname, b.nickname) AS nickname, p.avatar_seed, p.last_seen, p.verified_at IS NOT NULL AS verified,
        EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = b.peer_id AND c.kind = 'PRIVATE' AND c.user_wrote = 1) AS user_wrote
 FROM blocked_peer b LEFT JOIN peer p ON p.peer_id = b.peer_id
 ORDER BY b.since DESC, b.rowid DESC;

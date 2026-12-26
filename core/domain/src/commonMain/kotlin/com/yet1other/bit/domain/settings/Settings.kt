@@ -25,7 +25,7 @@ data class AppVersion(val name: String)
 
 /**
  * Each choice is one `setting` row (architecture §6.1): the theme, read receipts, the typing indicator, the Live
- * area history and the Bluetooth mesh.
+ * area history, the Bluetooth mesh and its work in the background.
  */
 interface SettingsRepository {
     val theme: Flow<ThemeMode>
@@ -56,12 +56,19 @@ interface SettingsRepository {
 
     /**
      * C10 Network, "Bluetooth mesh", on by default. Off holds over a restart and a reboot: the mesh does not start when
-     * the app opens, and the system does not bring the Android service back. No switch shows it until the mesh has a
-     * clean stop (`MeshRuntime.stop`); until then nothing turns it off.
+     * the app opens, and the system does not bring the Android service back. No switch shows it yet.
      */
     val meshOn: Flow<Boolean>
 
     suspend fun setMeshOn(on: Boolean)
+
+    /**
+     * C10 Network, "Work in the background", on by default (ADR-054). Off: the mesh runs only while the app is in front
+     * of the user ([com.yet1other.bit.domain.device.AppPresence]), and the system does not start it. [meshOn] off wins over it.
+     */
+    val backgroundMesh: Flow<Boolean>
+
+    suspend fun setBackgroundMesh(on: Boolean)
 
     val about: AboutInfo
 }

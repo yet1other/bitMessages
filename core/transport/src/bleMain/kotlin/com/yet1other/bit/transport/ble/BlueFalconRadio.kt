@@ -51,7 +51,9 @@ import dev.bluefalcon.core.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -62,10 +64,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
@@ -120,6 +124,7 @@ class BlueFalconRadio(
         },
         stopEngine = { runCatching { engine.stopScanning() } },
         refreshMs = if (reportsOncePerScan) null else ScanLoop.REFRESH_MS,
+        windowMs = if (reportsOncePerScan) ScanLoop.IOS_WINDOW_MS else ScanLoop.WINDOW_MS,
     )
 
     @Volatile private var wantAdvertising = false
@@ -188,7 +193,11 @@ class BlueFalconRadio(
         scope.launch { engine.rssiUpdates.collect { (uuid, _) -> sighted(uuid) } }
         scope.launch {
             engine.connectionStateUpdates.collect { update ->
-                if (update.state == BluetoothPeripheralState.Disconnected) centralGone(update.peripheral.uuid)
+                when (update.state) {
+                    BluetoothPeripheralState.Disconnected -> centralGone(update.peripheral.uuid)
+                    BluetoothPeripheralState.Connected -> hangUpUnwanted(update.peripheral)
+                    else -> Unit
+                }
             }
         }
         scope.launch {
@@ -228,7 +237,7 @@ class BlueFalconRadio(
                 val state = peripheral.state.value
                 val up = state == PeripheralManagerState.Running || state == PeripheralManagerState.Starting
                 if (up && !serverGone) return@withLock
-                if (state != PeripheralManagerState.Stopped) runCatching { peripheral.stop() }
+                if (state != PeripheralManagerState.Stopped) stopServer()
                 runCatching { peripheral.start(PeripheralConfig(advertiseConfig = advertiseConfig())) }
                     // Only a start with Bluetooth on gives a server; one while it is off must be done again.
                     .onSuccess { if (engine.managerState.value == BluetoothManagerState.Ready) serverGone = false }
@@ -239,7 +248,39 @@ class BlueFalconRadio(
 
     override fun stopAdvertising() {
         wantAdvertising = false
-        scope.launch { peripheralLock.withLock { runCatching { peripheral.stop() } } }
+        scope.launch {
+            peripheralLock.withLock {
+                // A start asked for since may have run before this: two launches keep no order.
+                if (wantAdvertising) return@withLock
+                withTimeoutOrNull(STOP_HANG_UP_WAIT_MS.milliseconds) { hangUpEveryCentral() }
+                if (!wantAdvertising) stopServer()
+            }
+        }
+    }
+
+    /**
+     * Every stop of the GATT server goes through here, under peripheralLock: it retires the stuck lanes, so a restart
+     * planned for them is dropped. It would end the links of the next server ([restartServerSoon]).
+     */
+    private suspend fun stopServer() {
+        runCatching { peripheral.stop() }.onFailure { Log.w(TAG, "GATT server stop failed: ${it::class.simpleName}") }
+        if (peripheral.state.value == PeripheralManagerState.Stopped) restartGuard.withLock { serverStops++ }
+    }
+
+    /**
+     * Before the server stops: closing it does not end its connections, and a central left on it, linked or still
+     * setting up, waits for its own timeout (45 s on a Ready link). Also those that connect meanwhile. Each is asked once.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun hangUpEveryCentral() {
+        val asked = HashMap<PeripheralSession, Job>()
+        peripheral.sessions.transformLatest { current ->
+            withContext(NonCancellable) {
+                current.filter { it.state.value == SessionState.Active && it !in asked }.forEach { asked[it] = hangUp(it) }
+            }
+            asked.values.joinAll() // a newer list starts this again, so a held hang-up does not hold back the next one
+            emit(Unit)
+        }.first()
     }
 
     private fun advertiseConfig() = AdvertiseConfig(
@@ -461,6 +502,16 @@ class BlueFalconRadio(
 
     private fun current(p: BluetoothPeripheral, uuid: Uuid): BluetoothCharacteristic? =
         p.services.firstOrNull { it.uuid == GattProfile.SERVICE }?.characteristics?.firstOrNull { it.uuid == uuid }
+
+    /**
+     * The engine's connect runs on its own, so it can come up after [disconnect], which found nothing to end and
+     * forgot the connection. Nobody waits for it then, and it would stay for as long as the neighbor holds it.
+     */
+    private suspend fun hangUpUnwanted(peripheral: BluetoothPeripheral) {
+        if (stateLock.withLock { peripheral.uuid in centrals }) return
+        Log.d(TAG, "a connection nobody waits for came up, hanging up")
+        runCatching { engine.disconnect(peripheral) }
+    }
 
     private suspend fun centralGone(uuid: String) {
         val connection = stateLock.withLock { centrals.remove(uuid) } ?: return
@@ -831,9 +882,8 @@ class BlueFalconRadio(
         withTimeoutOrNull(HANG_UP_WAIT_MS.milliseconds) { hangUps.joinAll() }
         repeat(RESTART_ATTEMPTS) {
             if (!wantAdvertising) return@withLock
-            runCatching { peripheral.stop() }.onFailure { Log.w(TAG, "GATT server stop failed: ${it::class.simpleName}") }
+            stopServer()
             if (peripheral.state.value == PeripheralManagerState.Stopped) {
-                restartGuard.withLock { serverStops++ } // every stuck lane so far is retired
                 runCatching { peripheral.start(PeripheralConfig(advertiseConfig = advertiseConfig())) }
                     .onSuccess { return@withLock }
                     .onFailure { Log.w(TAG, "GATT server start failed: ${it::class.simpleName}") }
@@ -898,6 +948,9 @@ class BlueFalconRadio(
 
         /** How long a GATT server restart waits for its hang-ups, all together (Blue Falcon's own cap is 5 s each). */
         const val HANG_UP_WAIT_MS = 5_000L
+
+        /** A stop waits less than a restart: we go on advertising meanwhile. An answer that comes takes far less. */
+        const val STOP_HANG_UP_WAIT_MS = 500L
         const val RESTART_ATTEMPTS = 3
         const val RESTART_RETRY_MS = 1_000L
         const val MAX_EARLY_SEGMENTS = 32

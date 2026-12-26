@@ -1,7 +1,13 @@
 package com.yet1other.bit.service
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -18,8 +24,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 4. [permitted]: the Bluetooth permissions are granted (Android 14 refuses a `connectedDevice` service without them).
  * 5. [meshOn]: the mesh setting is on. A read that fails counts as off, as in the start condition of the identity
  *    repository: no crash, and no mesh against a choice to keep it off.
- * 6. [identityReady]: the identity is Ready. Reading it starts the mesh, as at an ordinary launch.
- * 7. [meshRunning]: the mesh reached its running mode, within [timeoutMillis] for everything from step 5 on.
+ * 6. [backgroundMesh]: the user lets the mesh work in the background (ADR-054, amendment 2026-12-25). Read as [meshOn] is. When it goes
+ *    off during the steps after it, they end: such a mesh stops, and no wait would.
+ * 7. [identityReady]: the identity is Ready. Reading it starts the mesh, as at an ordinary launch.
+ * 8. [meshRunning]: the mesh reached its running mode, within [timeoutMillis] for everything from step 5 on.
  *
  * Every refusal is quiet: the caller stops the service, or never starts it, and tries nothing again.
  */
@@ -29,26 +37,35 @@ class MeshSystemStart(
     private val wiping: () -> Boolean,
     private val permitted: () -> Boolean,
     private val meshOn: suspend () -> Boolean,
+    private val backgroundMesh: Flow<Boolean>,
     /** The first identity state that is not loading is Ready. */
     private val identityReady: suspend () -> Boolean,
     /** The mesh reached its running mode, false when it ended in another one (no identity, locked, failed). */
     private val meshRunning: suspend () -> Boolean,
     private val timeoutMillis: Long = TIMEOUT_MILLIS,
 ) {
-    enum class Result { Go, Locked, AppNotReady, Wiping, NoPermission, MeshOff, NoIdentity, MeshNotRunning, TimedOut }
+    enum class Result { Go, Locked, AppNotReady, Wiping, NoPermission, MeshOff, BackgroundOff, NoIdentity, MeshNotRunning, TimedOut }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun decide(): Result {
         if (!unlocked()) return Result.Locked
         if (!appReady()) return Result.AppNotReady
         if (wiping()) return Result.Wiping
         if (!permitted()) return Result.NoPermission
         val result = withTimeoutOrNull(timeoutMillis) {
-            when {
-                !meshOnOrOff() -> Result.MeshOff
-                !identityReady() -> Result.NoIdentity
-                !meshRunning() -> Result.MeshNotRunning
-                else -> Result.Go
-            }
+            if (!meshOnOrOff()) return@withTimeoutOrNull Result.MeshOff
+            backgroundMesh
+                .catch { emit(false) }
+                .distinctUntilChanged()
+                .mapLatest { on ->
+                    when {
+                        !on -> Result.BackgroundOff
+                        !identityReady() -> Result.NoIdentity
+                        !meshRunning() -> Result.MeshNotRunning
+                        else -> Result.Go
+                    }
+                }
+                .first()
         } ?: Result.TimedOut
         return if (result == Result.Go && wiping()) Result.Wiping else result
     }

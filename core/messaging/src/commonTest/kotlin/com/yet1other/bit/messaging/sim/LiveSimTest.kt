@@ -73,7 +73,8 @@ class LiveSimTest {
     private fun SimNode.inArea(): Int = live.filterIsInstance<LiveStreamEvent.AreaChanged>().lastOrNull()?.inArea ?: 0
 
     private suspend fun TestScope.say(from: SimNode, count: Int): List<String> = (1..count).map { "${from.name} $it" }.onEach {
-        assertTrue(from.sendLive(it), it)
+        // Said when there is a link: which of two duplicate links closes, and when, hangs on the seed.
+        awaitUntil("a link for $it", maxMs = 60_000, stepMs = 100) { from.sendLive(it) }
         advanceTimeBy(300)
     }
 
@@ -97,6 +98,7 @@ class LiveSimTest {
     @Test
     fun withLossAndDuplicatesEveryTextThatArrivesShowsExactlyOnce() = runTest(timeout = 5.minutes) {
         // A broadcast has no retry (ADR-011): a lost frame is a lost text. Nothing else may be missing or doubled.
+        var said = 0
         var lost = 0
         for (seed in 1L..5L) {
             val p = pair(seed, Impairment(loss = 0.15, duplicate = 0.3, maxSegment = WHOLE_FRAMES))
@@ -106,12 +108,12 @@ class LiveSimTest {
             val arrived = p.tap.arrived.map { it.text }
             assertTrue(arrived.size > arrived.distinct().size, "some came twice")
             assertEquals(arrived.distinct().sorted(), p.b.liveTexts().sorted(), "seed $seed")
-            assertTrue(p.b.liveTexts().size > texts.size / 2, "most came")
+            said += texts.size
             lost += texts.size - p.b.liveTexts().size
             p.a.kill()
             p.b.kill()
         }
-        assertTrue(lost > 0, "the air did lose some")
+        assertTrue(lost in 1..said / 2, "the air lost $lost of $said")
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.yet1other.bit.data.identity
 
+import com.yet1other.bit.common.AppDispatchers
+import com.yet1other.bit.common.state.SystemClocks
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.data.live.LiveRecording
 import com.yet1other.bit.data.settings.FakeSettingsRepository
@@ -33,6 +35,8 @@ class MeshStartTest {
     private val starts = MutableStateFlow(0)
     private val runtime = object : MeshRuntime {
         override val mode = MutableStateFlow(RuntimeMode.Stopped)
+        override suspend fun stop() = Unit
+
         override fun start() {
             starts.value++
         }
@@ -56,7 +60,7 @@ class MeshStartTest {
     private suspend fun vault(): KeyVault = DefaultKeyVault(MemorySecretStore()).also { it.createIdentity() }
 
     private suspend fun repository(settings: SettingsRepository, vault: KeyVault? = null) =
-        DefaultIdentityRepository(vault ?: vault(), identities, runtime, live, bluetooth, settings, WallClock { 1_000 })
+        DefaultIdentityRepository(vault ?: vault(), identities, runtime, live, bluetooth, settings, WallClock { 1_000 }, FakeAppPresence(), SystemClocks.monotonic, AppDispatchers())
 
     @Test
     fun theMeshStartsWhenItIsOn() = runTest {

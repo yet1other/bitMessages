@@ -3,7 +3,7 @@
 -- user_wrote is the known-peer rule: the user sent a message in the private chat. The row alone means nothing, every
 -- session makes one.
 peersByIds:
-SELECT p.peer_id, p.nickname, p.avatar_seed, p.last_seen,
+SELECT p.peer_id, p.nickname, p.avatar_seed, p.last_seen, p.verified_at IS NOT NULL AS verified,
        EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.peer_id AND c.kind = 'PRIVATE' AND c.user_wrote = 1) AS user_wrote,
        EXISTS (SELECT 1 FROM blocked_peer b WHERE b.peer_id = p.peer_id) AS blocked
 FROM peer p WHERE p.peer_id IN ?;
@@ -11,7 +11,7 @@ FROM peer p WHERE p.peer_id IN ?;
 -- The People tab: everybody with a private chat whose keys a handshake proved. Without the keys the user only opened the chat,
 -- from the Live area, and there was no session yet. last_activity 0: opened, and the only session was while they were blocked (ADR-060).
 people:
-SELECT p.peer_id, p.nickname, p.avatar_seed, p.last_seen, c.chat_id, c.user_wrote,
+SELECT p.peer_id, p.nickname, p.avatar_seed, p.last_seen, c.chat_id, c.user_wrote, p.verified_at IS NOT NULL AS verified,
        EXISTS (SELECT 1 FROM blocked_peer b WHERE b.peer_id = p.peer_id) AS blocked
 FROM peer p JOIN chat c ON c.peer_id = p.peer_id AND c.kind = 'PRIVATE'
 WHERE p.noise_key IS NOT NULL AND c.last_activity > 0;

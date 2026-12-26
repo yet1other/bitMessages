@@ -67,6 +67,10 @@ class SettingsStoreTest {
         override suspend fun setMeshOn(on: Boolean) {
             meshOn.value = on
         }
+        override val backgroundMesh = MutableStateFlow(true)
+        override suspend fun setBackgroundMesh(on: Boolean) {
+            backgroundMesh.value = on
+        }
         override val about = AboutInfo("1.0", 1)
     }
 
@@ -91,7 +95,7 @@ class SettingsStoreTest {
     @Test
     fun showsTheIdentityAndFollowsARename() {
         val store = store()
-        val model = store.state.toModel(settings.about, controlsLockScreenText = true)
+        val model = store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false)
         assertEquals("Ruslan", model.nickname)
         assertEquals("R", model.initial)
         assertEquals(Avatar.Shape(0, 0), model.avatar)
@@ -99,7 +103,7 @@ class SettingsStoreTest {
         assertEquals(Avatar.Shape(0, 0), store.state.toQrModel().avatar)
 
         identityState.value = IdentityState.Ready(MyIdentity("Sam", IdentityKeysView("3F2A 9C1E 77B0 D45A", 4, "qr", Avatar.Shape(0, 0)), Avatar.Shape(0, 0)))
-        assertEquals("Sam", store.state.toModel(settings.about, controlsLockScreenText = true).nickname)
+        assertEquals("Sam", store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false).nickname)
     }
 
     @Test
@@ -114,7 +118,7 @@ class SettingsStoreTest {
     @Test
     fun theListHasOnlyTheRowsThatWorkToday() {
         val store = store()
-        val model = store.state.toModel(settings.about, controlsLockScreenText = true)
+        val model = store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false)
 
         assertEquals(
             listOf(
@@ -138,7 +142,7 @@ class SettingsStoreTest {
         settings.readReceipts.value = false
         assertEquals(
             SettingsComponent.Row.Privacy(readReceipts = false, blocked = 0, verified = 0),
-            store.state.toModel(settings.about, controlsLockScreenText = true).rows.first(),
+            store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false).rows.first(),
         )
         settings.liveHistory.value = LiveHistory.OneDay
         assertEquals(
@@ -147,7 +151,7 @@ class SettingsStoreTest {
                 outboxPeriod = null,
                 liveHistory = LiveHistory.OneDay,
             ),
-            store.state.toModel(settings.about, controlsLockScreenText = true).rows[2],
+            store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = false).rows[2],
         )
         assertEquals(true, model.canEmergencyWipe)
         assertEquals(null, model.status)
@@ -155,10 +159,22 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun theNetworkRowStandsAfterNotificationsWhereTheUserChoosesAndFollowsTheSetting() {
+        val store = store()
+        fun row() = store.state.toModel(settings.about, controlsLockScreenText = true, choosesBackground = true).rows[2]
+        val on = SettingsComponent.Row.Network(bluetoothOn = true, background = true, fastTransfer = null, paired = 0)
+        assertEquals<SettingsComponent.Row>(on, row())
+
+        settings.backgroundMesh.value = false
+
+        assertEquals<SettingsComponent.Row>(on.copy(background = false), row())
+    }
+
+    @Test
     fun theNotificationsRowSaysOffWithoutThePermissionOrTheSwitch() {
         val store = store()
         fun row(controlsLockScreenText: Boolean = true) =
-            store.state.toModel(settings.about, controlsLockScreenText).rows[1] as SettingsComponent.Row.Notifications
+            store.state.toModel(settings.about, controlsLockScreenText, choosesBackground = false).rows[1] as SettingsComponent.Row.Notifications
         assertTrue(row().messages)
 
         notificationAccess.permission.value = NotificationPermission.Denied
