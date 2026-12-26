@@ -43,8 +43,8 @@ Idea sources: Signal safety numbers (numeric fingerprint), bitchat QR verificati
 - **The scanning phone** is verified only by the confirm; the other one when its user taps "Codes match" and it is stored. If the confirm never
   arrives, one side is verified and the other sees "no answer" and scans again; a verified peer can be asked again.
 - **LINK_BIND** goes once on every direct link as soon as a session with that neighbor stands, and again after a new link or a new session. The
-  receiver compares it with the nonce of the LINK_HELLO it sent or got **on the link the packet came in on**; which of the two is written down in
-  05 with the implementation.
+  sender puts in the nonce of the LINK_HELLO it **got** on that link; the receiver compares it with the one it **sent** on the link the packet came
+  in on, with `hops == 0`. So what comes back is always the checker's own fresh random value.
 - **Stored:** when the peer was verified (`verified_at`), a migration. It holds for the keys, and the id comes from the keys, so a new identity is a new
   person and never verified. Blocking keeps it. A blocked peer cannot verify and is not told.
 - **Safety number:** needs only stored keys, no connection. Confirming it is told to nobody.
