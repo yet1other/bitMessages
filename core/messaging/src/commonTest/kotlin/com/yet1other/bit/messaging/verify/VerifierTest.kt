@@ -9,12 +9,14 @@ import com.yet1other.bit.crypto.Ed25519
 import com.yet1other.bit.crypto.VerifyCode
 import com.yet1other.bit.crypto.X25519
 import com.yet1other.bit.database.AppDatabase
+import com.yet1other.bit.database.chat.ProvenPeer
 import com.yet1other.bit.database.di.DatabaseDaos
 import com.yet1other.bit.database.driver.DriverResult
 import com.yet1other.bit.messaging.ScanProgress
 import com.yet1other.bit.messaging.block.Blocks
 import com.yet1other.bit.messaging.block.SessionPastBlocks
 import com.yet1other.bit.messaging.inner.InnerPayload
+import com.yet1other.bit.messaging.live.KnownPeers
 import com.yet1other.bit.protocol.EstablishedPeer
 import com.yet1other.bit.protocol.PeerCapabilities
 import com.yet1other.bit.protocol.SessionCounters
@@ -39,7 +41,9 @@ import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** The [Verifier] against a session layer of the test: what the air cannot make. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,16 +69,20 @@ class VerifierTest {
         override fun close() = Unit
     }
 
+    private lateinit var daos: DatabaseDaos
+    private lateinit var known: KnownPeers
+
     private suspend fun TestScope.verifier(session: SessionLayer): Verifier {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val daos = DatabaseDaos.create(
+        daos = DatabaseDaos.create(
             AppDatabase((inMemoryDatabaseDriverFactory().create(null) as DriverResult.Ok).driver),
             AppDispatchers(default = dispatcher, io = dispatcher, unconfined = dispatcher),
         )
+        known = KnownPeers(daos.chats, daos.verified)
         val random = Random(1)
         val vault = DefaultKeyVault(MemorySecretStore()).also { it.createIdentity() }
         return Verifier(
-            backgroundScope, vault, daos.verified, isBlocked = { false }, onVerified = {},
+            backgroundScope, vault, daos.verified, isBlocked = { false }, onVerified = known::setVerified,
             MonotonicClock { testScheduler.currentTime }, WallClock { 1 }, RandomBytes { random.nextBytes(it) },
         ).also { it.attach(session, backgroundScope) }
     }
@@ -103,6 +111,30 @@ class VerifierTest {
         val steps = verifier(session).scan(text, expected = peer).toList()
         assertEquals(listOf<ScanProgress>(ScanProgress.OtherPerson(peer)), steps)
         assertEquals(emptyList(), session.sent)
+    }
+
+    @Test
+    fun aSafetyNumberOfOtherKeysThanTheSessionsVerifiesNobody() = runTest {
+        val session = FakeSession(them.fingerprint.copyOf().also { it[31]++ })
+        val verifier = verifier(session)
+        daos.chats.recordPeer(ProvenPeer(peer.toBytes(), them.fingerprint, them.noiseStatic.publicKey, them.signing.publicKey), 0)
+        assertFalse(verifier.confirm(peer, them.fingerprint))
+        session.fingerprint = them.fingerprint
+        assertTrue(verifier.confirm(peer, them.fingerprint))
+    }
+
+    /** The announce gate keeps room for them. */
+    @Test
+    fun whoIsNotVerifiedAnyMoreIsOnlyKnownIfTheUserWroteToThem() = runTest {
+        val verifier = verifier(FakeSession())
+        daos.chats.recordPeer(ProvenPeer(peer.toBytes(), them.fingerprint, them.noiseStatic.publicKey, them.signing.publicKey), 0)
+        for (wrote in listOf(false, true)) {
+            if (wrote) known.add(peer)
+            assertTrue(verifier.confirm(peer, them.fingerprint))
+            assertTrue(peer in known)
+            assertTrue(verifier.unverify(peer))
+            assertEquals(wrote, peer in known)
+        }
     }
 
     @Test

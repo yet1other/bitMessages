@@ -79,6 +79,20 @@ class DatabaseFaultSimTest {
         textsStillGo(p)
     }
 
+    /** The retry pauses for up to 60 s, and a stop ends it. */
+    @Test
+    fun anAckThatCouldNotBeStoredIsStoredByTheStop() = runTest(timeout = 10.minutes) {
+        val p = two(720)
+        p.a.send(p.chat, "hello")
+        p.a.disk.fullAfterTheSend()
+        awaitUntil("the ack", maxMs = 10_000) { p.a.runtime.diagnostics().openDeliveries == 0 }
+        advanceTimeBy(60_000)
+        p.a.disk.works()
+        assertTrue(p.a.statusOf("hello") != "DELIVERED")
+        p.a.runtime.stop()
+        assertEquals("DELIVERED", p.a.statusOf("hello"))
+    }
+
     @Test
     fun aTextThatCannotBeStoredIsNotSentAndTheCallerLearnsIt() = runTest(timeout = 10.minutes) {
         val p = two(703)

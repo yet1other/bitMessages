@@ -56,6 +56,24 @@ class VerifyDaoTest {
         assertEquals(false, daos.isVerified(1))
     }
 
+    /** The user never checked those, whatever they checked before; and the first keys that come back are not verified by themselves either. */
+    @Test
+    fun aSessionWithOtherKeysUnderTheSameIdEndsIt() = runTest {
+        val chat = met(1)
+        daos.peers.setAnnounced(AnnouncedPeer(fingerprint(1), "Alex", null, sequence = 1))
+        assertTrue(verified.verify(id(1), fingerprint(1), atMs = 10))
+        met(1)
+        assertEquals(true, daos.isVerified(1), "the same keys in a new session")
+
+        val other = ProvenPeer(id(1), id(1) + ByteArray(24), ByteArray(32) { 17 }, ByteArray(32) { 18 })
+        assertEquals(chat, daos.chats.recordPeer(other, nowMs = 2))
+        assertEquals(false, daos.isVerified(1))
+        assertEquals(emptyList(), verified.ids())
+        assertFalse(verified.verify(id(1), other.fingerprint, atMs = 11), "the row keeps its first keys")
+        met(1)
+        assertEquals(false, daos.isVerified(1))
+    }
+
     @Test
     fun withoutASessionThereIsNothingToVerify() = runTest {
         assertFalse(verified.verify(id(1), fingerprint(1), atMs = 10), "no row")

@@ -43,12 +43,15 @@ class VerifyCode(val noiseKey: ByteArray, val signingKey: ByteArray, val oneTime
 
 /** What two people compare (ADR-013). Both are the same on the two phones, whoever is "one". */
 object VerifyNumbers {
-    /** `HMAC-SHA256(V, fpLow ‖ fpHigh)`, the first 4 bytes as "A7F3", "09C2". Never sent. */
+    /**
+     * `PBKDF2-HMAC-SHA512(domain ‖ fpLow ‖ fpHigh, salt = V)`, the first 4 bytes as "A7F3", "09C2". Never sent. Slow on purpose: somebody who
+     * photographed the QR code has a minute to search keys that give the same 32 bits. Not on the main thread, and only after every cheap check.
+     */
     fun checkCode(oneTimeValue: ByteArray, one: ByteArray, other: ByteArray): List<String> {
         require(oneTimeValue.size == VerifyCode.VALUE_SIZE) { "V is 16 bytes" }
         require(one.size == Sha256.SIZE && other.size == Sha256.SIZE) { "whole fingerprints" }
         val (low, high) = if (isLower(one, other)) one to other else other to one
-        return hexGroups(Sha256.hmac(oneTimeValue, low + high).copyOf(4))
+        return hexGroups(pbkdf2Sha512(CODE_DOMAIN + low + high, oneTimeValue, CODE_ITERATIONS).copyOf(4))
     }
 
     /** 12 groups of 5 digits: the 30 of each person, the lower fingerprint first. Slow on purpose: not on the main thread. */
@@ -82,6 +85,8 @@ object VerifyNumbers {
         return true
     }
 
+    private val CODE_DOMAIN = "bitmessage/check-code/1".encodeToByteArray()
+    private const val CODE_ITERATIONS = 200_000
     private const val SAFETY_VERSION: Byte = 1
     private const val ITERATIONS = 5_200
 }

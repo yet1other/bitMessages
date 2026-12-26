@@ -7,6 +7,10 @@ UPDATE peer SET verified_at = :at
 WHERE peer_id = :peer_id AND noise_key IS NOT NULL AND fingerprint = :fingerprint
     AND NOT EXISTS (SELECT 1 FROM blocked_peer b WHERE b.peer_id = :peer_id);
 
+-- A session proved other keys under this id (about 2^64 tries, ADR-013). The row keeps its keys (setPeerKeys), but nobody verified this person.
+endVerifiedOfOtherKeys:
+UPDATE peer SET verified_at = NULL WHERE peer_id = :peer_id AND verified_at IS NOT NULL AND fingerprint IS NOT :fingerprint;
+
 clearVerified:
 UPDATE peer SET verified_at = NULL WHERE peer_id = ? AND verified_at IS NOT NULL;
 

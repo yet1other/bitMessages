@@ -158,3 +158,5 @@ Older notes on schemas 6 to 8 are in `app.md`.
 - 2026-12-26 (schema 19, ADR-013): `peer.verified_at` holds for the keys of the row. `setVerified` compares the whole fingerprint, since a peer id is only 8 bytes of
   it, and refuses a blocked peer. Only `Verifier` writes it. A new query that makes a `Peer` must select `verified`, and the `keys` and `verified` flows emit after
   every write to a peer: compare before slow work (the safety number is 10 400 hashes).
+- 2026-12-26 (ADR-013): a proven row keeps its first keys, also when a session proves others under the same 8 bytes (`setPeerKeys`); that session only ends `verified_at`
+  (`endVerifiedOfOtherKeys`, in the transaction of `recordPeer`), and `Verifier.confirm` refuses the stored keys while the session has others.

@@ -330,8 +330,13 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
         )
     }
 
+    /** Our connection came up after its link ended (a stop, a timeout): the hang-up of then may have found nothing to end. */
+    private fun nobodyWants(state: LinkManagerState, ref: RadioDeviceRef.Remote): Next<LinkManagerState, LinkEffect> =
+        Next(unexpected(state).state, listOf(LinkEffect.Disconnect(ref)))
+
     private fun centralConnected(state: LinkManagerState, ref: RadioDeviceRef.Remote): Next<LinkManagerState, LinkEffect> {
-        val link = state.linkFor(ref)?.takeIf { it.phase == LinkPhase.Connecting } ?: return unexpected(state)
+        val known = state.linkFor(ref) ?: return nobodyWants(state, ref)
+        val link = known.takeIf { it.phase == LinkPhase.Connecting } ?: return unexpected(state)
         return Next(
             state.update(link.copy(phase = LinkPhase.GattSetup)),
             listOf(
@@ -342,8 +347,8 @@ class LinkReducer : Reducer<LinkManagerState, LinkEvent, LinkEffect> {
     }
 
     private fun centralReady(state: LinkManagerState, event: LinkEvent.CentralReady): Next<LinkManagerState, LinkEffect> {
-        val link = state.linkFor(event.ref)
-            ?.takeIf { it.phase == LinkPhase.GattSetup || it.phase == LinkPhase.Connecting }
+        val known = state.linkFor(event.ref) ?: return nobodyWants(state, event.ref)
+        val link = known.takeIf { it.phase == LinkPhase.GattSetup || it.phase == LinkPhase.Connecting }
             ?: return unexpected(state)
         return Next(
             state.update(link.copy(phase = LinkPhase.Hello, maxSegment = event.maxSegment, ownNonce = event.ownNonce)),

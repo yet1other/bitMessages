@@ -262,8 +262,11 @@ class DefaultMessaging(
     private val timeline = Timeline(clock)
     private val known = KnownPeers(chats, verifiedRows)
     private val blocks = Blocks(blockRows)
+
+    /** One for the process: a wall clock that is set ahead between two runs must not fail what waits. */
+    private val voiceClock = VoiceClock(wall, clock)
     private val verifier = Verifier(
-        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::add, clock, wall, random,
+        CoroutineScope(scope.coroutineContext + ownerDispatcher()), vault, verifiedRows, isBlocked = blocks::contains, onVerified = known::setVerified, clock, wall, random,
     )
     private val liveFeed = LiveFeed()
 
@@ -461,7 +464,6 @@ class DefaultMessaging(
         val session = SessionPastBlocks(sealed, blocks)
         val deliveryScope = CoroutineScope(scope.coroutineContext + run.delivery + ownerDispatcher())
         val delivery = DeliveryEngine(deliveryScope, session, messages, clock, wall, outboxLock) { timeline.record(Timeline.Phase.Resend) }
-        val voiceClock = VoiceClock(wall, clock)
         val inbox = Inbox(
             CoroutineScope(scope.coroutineContext + ownerDispatcher()),
             session,
@@ -487,13 +489,13 @@ class DefaultMessaging(
         // Failed: the next start does it.
         databaseCall("purge the deleted ids") { messages.purgeDeleted(beforeMs = wall.nowEpochMs() - DELETED_KEPT_MS) }
         // Before the Outbox is read, so a message that expired while the app was closed is not sent again.
-        expireOutbox(delivery, voiceClock)
+        expireOutbox(delivery)
         if (databaseCall("read the Outbox") { restoreOutbox(delivery) }.isFailure) {
             // The rest of the phone does not wait for it. Delivery skips an entry it already has.
             scope.launch {
                 databaseCallUntilDone("read the Outbox") {
                     delay(databasePauseMs(0))
-                    expireOutbox(delivery, voiceClock)
+                    expireOutbox(delivery)
                     restoreOutbox(delivery)
                 }
             }
@@ -584,7 +586,7 @@ class DefaultMessaging(
         scope.launch {
             while (true) {
                 delay(VoiceParts.EXPIRY_CHECK_MS)
-                expireOutbox(delivery, voiceClock)
+                expireOutbox(delivery)
             }
         }
         run.linksStarted = true
@@ -643,9 +645,12 @@ class DefaultMessaging(
     private suspend fun Radio.close() = withContext(owner) {
         // On the owner's own thread: the state is published just before its effects (stop scan, hang up) run, so a
         // waiter elsewhere could return between the two.
-        links.stop()
-        val closed = withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } }
-        if (closed == null) Log.w(TAG, "links still closing after $LINKS_MS ms")
+        // Asked again until it is so: "stopped" must not be said while the phone still scans and holds links.
+        while (true) {
+            links.stop()
+            if (withTimeoutOrNull(LINKS_MS) { links.state.first { !it.running && it.links.isEmpty() } } != null) break
+            Log.w(TAG, "links not closed after $LINKS_MS ms, asking again")
+        }
     }
 
     private fun bulkTransfer(scope: CoroutineScope, links: LinkManager, mesh: MeshRouter, session: SessionLayer): FileTransfer {
@@ -678,7 +683,7 @@ class DefaultMessaging(
      * database fails is logged and the next one, in [VoiceParts.EXPIRY_CHECK_MS], tries again: it neither stops the runtime at
      * its start nor ends the checks.
      */
-    private suspend fun expireOutbox(delivery: DeliveryEngine, voiceClock: VoiceClock) {
+    private suspend fun expireOutbox(delivery: DeliveryEngine) {
         // A message whose ack came while the database refused is delivered, not expired.
         delivery.writeKept()
         databaseCall("expire the Outbox") {
@@ -1058,7 +1063,7 @@ class DefaultMessaging(
     private companion object {
         const val TAG = "Runtime"
 
-        /** [stop] takes 2.3 s at most, and what the database needs: this for the links, which hang up after 2 s at most ... */
+        /** [stop] takes 2.3 s, and what the database needs: this for the links, which hang up after 2 s at most (else they are asked again) ... */
         const val LINKS_MS = 2_100L
 
         /** ... and this for the last status writes. */

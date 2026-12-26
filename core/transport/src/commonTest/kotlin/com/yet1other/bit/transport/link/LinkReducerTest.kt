@@ -556,6 +556,21 @@ class LinkReducerTest {
     }
 
     @Test
+    fun aCentralConnectionWithoutALinkIsHungUp() {
+        for (stopped in listOf(true, false)) for (late in listOf(LinkEvent.CentralConnected(remote), centralReady(remote, 180))) {
+            val r = run().on(LinkEvent.Start, LinkEvent.AdapterChanged(true), LinkEvent.Discovered(remote, 0))
+            val link = r.state.links.keys.single()
+            r.on(if (stopped) LinkEvent.Stop else LinkEvent.Timer(LinkTimer.ConnectTimeout(link), 10_000)).take()
+
+            r.on(late)
+
+            assertEquals(listOf<LinkEffect>(LinkEffect.Disconnect(remote)), r.take(), "stopped: $stopped")
+            assertTrue(r.state.links.isEmpty())
+            assertEquals(1, r.state.unexpectedEvents)
+        }
+    }
+
+    @Test
     fun eventsWithoutATransitionAreCountedNotThrown() {
         val r = run().on(LinkEvent.Start, LinkEvent.AdapterChanged(true))
 

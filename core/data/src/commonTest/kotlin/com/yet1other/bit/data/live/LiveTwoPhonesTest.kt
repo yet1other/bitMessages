@@ -194,21 +194,23 @@ class LiveTwoPhonesTest {
             assertEquals(a.verification.safetyNumber(nino).first(), b.verification.safetyNumber(alex).first(), "the same on both phones")
 
             var code: MyCode? = null
-            val asked = mutableListOf<VerifyRequest>()
+            val asked = mutableListOf<VerifyRequest?>()
             val steps = mutableListOf<ScanStep>()
             backgroundScope.launch { b.verification.myCode.collect { code = it } }
-            backgroundScope.launch { b.verification.requests.collect(asked::add) }
+            backgroundScope.launch { b.verification.request.collect(asked::add) }
             await("the code") { code != null }
             assertEquals(VerifyNumbers.fingerprint(b.fingerprint), code!!.fingerprint)
             val scan = launch { a.verification.scan(code!!.text, expected = nino).toList(steps) }
-            await("asked") { asked.isNotEmpty() }
+            await("asked") { asked.lastOrNull() != null }
+            val question = asked.last()!!
             val waiting = assertIs<ScanStep.Waiting>(steps.single())
             assertEquals("Nino" to false, waiting.peer.nickname to waiting.peer.verified)
-            assertEquals(waiting.checkCode, asked.single().checkCode)
-            assertEquals("Alex", asked.single().peer.nickname)
-            assertEquals(VerifyNumbers.fingerprint(a.fingerprint), asked.single().fingerprint)
-            assertTrue(b.verification.answer(asked.single(), match = true))
+            assertEquals(waiting.checkCode, question.checkCode)
+            assertEquals("Alex", question.peer.nickname)
+            assertEquals(VerifyNumbers.fingerprint(a.fingerprint), question.fingerprint)
+            assertTrue(b.verification.answer(question, match = true))
             await("over") { scan.isCompleted }
+            assertEquals(null, asked.last(), "the question closes itself")
             assertTrue(assertIs<ScanStep.Verified>(steps.last()).peer.verified)
             assertEquals(listOf(alex), b.verification.verified.first().map { it.peer.id })
 

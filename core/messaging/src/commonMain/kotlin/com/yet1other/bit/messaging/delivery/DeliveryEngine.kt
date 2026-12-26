@@ -85,12 +85,13 @@ class DeliveryEngine(
     private val persisting = scope.launch { for (p in persists) statuses.put(p.effect.id, p) }
 
     /**
-     * Ends the run: returns when the Outbox holds the last state ([DeliveryEvent.Stopped]), but for what the database refused:
-     * the next start restores it. Cancel the scope after it.
+     * Ends the run: returns when the Outbox holds the last state ([DeliveryEvent.Stopped]), also what the database refused before.
+     * What it refuses now too is lost: a Delivered then shows as Queued, goes again, and the peer drops the copy. Cancel the scope after it.
      */
     suspend fun finish() {
         offerUntilTaken(DeliveryEvent.Stopped)
         persisting.join()
+        statuses.writeKept()
     }
 
     /**

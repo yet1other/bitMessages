@@ -281,26 +281,29 @@ class FileSimTest {
     }
 
     @Test
-    fun sendAgainOfAWaitingOfferGoesAtOnceAndIsTheSameOffer() = runTest(timeout = 10.minutes) {
+    fun sendAgainOfAWaitingOfferGoesAtOnceAndIsTheSameOffer() = runTest(timeout = 10.minutes) { sendAgainOfAWaitingOffer(178) }
+
+    private suspend fun TestScope.sendAgainOfAWaitingOffer(seed: Long) {
+        // The handshakes too: a missed ack makes A ask for a new session, and with one everything goes again at once.
+        val session = setOf(PacketType.NoiseHandshake, PacketType.NoiseTransport)
         var deaf = false
-        val p = linked(178, wrapA = { router ->
+        val p = linked(seed, wrapA = { router ->
             object : MeshRouter by router {
-                override val received = router.received.filter { !deaf || it.type != PacketType.NoiseTransport }
+                override val received = router.received.filter { !deaf || it.type !in session }
             }
         })
         advanceTimeBy(5_000)
         deaf = true
         val id = p.a.sendFile(p.chatA)
         val before = assertNotNull(p.a.file(id))
-        // Its acks are lost: after the second missed one the next try is more than 10 s away.
-        repeat(2) {
-            awaitUntil("a try", stepMs = 50) { p.a.status(id) == "SENT" }
-            awaitUntil("its ack did not come", stepMs = 50) { p.a.status(id) == "QUEUED" }
+        // Its acks are lost. After the first missed one, and after a link that dropped, the next try comes within 5 s; one that waits longer
+        // with a session is past the second: 15 s or more, so 9 s from here at least.
+        var waits = 0
+        awaitUntil("it waits long", stepMs = 100) {
+            waits = if (p.a.status(id) == "QUEUED" && p.a.runtime.nearby.value.isNotEmpty() && p.b.runtime.nearby.value.isNotEmpty()) waits + 1 else 0
+            waits > 55
         }
         deaf = false
-        advanceTimeBy(10_000)
-        assertEquals("QUEUED", p.a.status(id), "it waits for its next try")
-
         assertTrue(p.a.sendAgain(p.chatA, id))
         awaitUntil("Delivered", maxMs = 3_000) { p.a.status(id) == "DELIVERED" }
         assertEquals("OFFERED", p.b.state(id))

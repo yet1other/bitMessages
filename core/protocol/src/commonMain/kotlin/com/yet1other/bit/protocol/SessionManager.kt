@@ -391,7 +391,9 @@ class SessionManager(
                 }
             }
         }
-        boundFlow.update { all -> all.filter { (peer, link) -> links[peer] == link } }
+        // The links of now: [links] can be older, and must not take the proof of a newer one away.
+        val live = mesh.neighborLinks.value
+        boundFlow.update { all -> all.filter { (peer, link) -> live[peer] == link } }
         for (session in sessions.values.toList()) {
             session.relayedReads.keys.retainAll(links.values.toSet())
             if (session.peer !in links) {
@@ -840,13 +842,16 @@ class SessionManager(
         timers.cancel(SessionTimer.Bind(session.peer, session.generation))
     }
 
-    /** False = this phone does not see that link as the peer's yet: no hop ack, so the peer sends it again. */
+    /**
+     * False = no hop ack, so the peer sends it again: the links and nonces this phone sees may be behind the packet (a new link, a reopen, a
+     * duplicate that took the place of another). Only a bind that is taken or can never be right is acked.
+     */
     private fun takeBind(session: PeerSession, packet: ReceivedPacket, epoch: Int, inner: ByteArray): Boolean {
-        val link = mesh.neighborLinks.value[packet.sender]
-        if (packet.hops == 0 && link == null) return false
-        val ours = nonces(packet.ingress)?.sent
         val theirs = LinkBind.decode(inner)
-        val proven = packet.hops == 0 && link == packet.ingress && epoch == session.epoch && ours != null && ours.contentEquals(theirs)
+        val ours = nonces(packet.ingress)?.sent
+        val couldBe = packet.hops == 0 && epoch == session.epoch && theirs != null
+        if (couldBe && (ours == null || mesh.neighborLinks.value[packet.sender] != packet.ingress)) return false
+        val proven = couldBe && ours.contentEquals(theirs)
         if (proven) boundFlow.update { it + (packet.sender to packet.ingress) }
         countersFlow.update { if (proven) it.copy(linksBound = it.linksBound + 1) else it.copy(bindsRefused = it.bindsRefused + 1) }
         return true

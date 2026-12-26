@@ -5,6 +5,7 @@ import com.yet1other.bit.mesh.wire.PacketId
 import com.yet1other.bit.mesh.wire.PacketType
 import com.yet1other.bit.transport.LinkId
 import com.yet1other.bit.transport.LinkNonces
+import com.yet1other.bit.transport.PeerId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -142,11 +143,15 @@ class LinkBindTest {
         refused(nonces.sent, two) // of the link before
         refused(p.ma.nonces.getValue(two).received, two) // B's own nonce, which B never got from us
         refused(ByteArray(16), two)
-        refused(p.ma.nonces.getValue(two).sent, LinkId(3)) // on somebody else's link
         refused(p.ma.nonces.getValue(two).sent, two, hops = 1)
         // Of a link that names another neighbor: B is not the one at its end, whatever it knows.
         p.ma.nonces[LinkId(3)] = LinkNonces(ByteArray(16) { 3 }, ByteArray(16) { 4 })
-        refused(ByteArray(16) { 3 }, LinkId(3))
+        val acked = p.ma.acked.size
+        p.bindFromB(ByteArray(16) { 3 })
+        p.again(hops = 0, link = LinkId(3))
+        runCurrent()
+        assertEquals(emptyMap(), p.a.bound.value)
+        assertEquals(acked, p.ma.acked.size, "the link could still turn out to be B's")
         p.bindFromB(p.ma.nonces.getValue(two).sent)
         p.again(hops = 0, link = two)
         runCurrent()
@@ -184,6 +189,54 @@ class LinkBindTest {
         p.again(hops = 0, link = one)
         runCurrent()
         assertEquals(acks, p.ma.acked.size, "no hop ack: it has to come again")
+        assertEquals(emptyMap(), p.a.bound.value)
+    }
+
+    /** B is on its new link already, and the bind overtakes what A sees of it. */
+    @Test
+    fun aBindThatIsAheadOfTheLinksOrTheNoncesIsTakenLater() = runTest {
+        for (late in listOf("the link", "the nonces")) {
+            val p = bound()
+            val acked = p.ma.acked.size
+            p.mb.linkTo(two, seed = 2)
+            p.ma.arrivesOn = two
+            if (late == "the link") {
+                val shown = p.ma.links.value
+                p.ma.linkTo(two, seed = 2)
+                p.ma.links.value = shown
+            } else {
+                p.ma.links.value = mapOf(p.mb.self to two)
+            }
+            p.settle(this)
+            assertFalse(p.a.bound.value[p.mb.self] == two, late)
+            assertEquals(acked, p.ma.acked.size, "$late: it has to come again")
+            p.ma.linkTo(two, seed = 2)
+            p.settle(this, 6_000)
+            assertEquals(mapOf(p.mb.self to two), p.a.bound.value, late)
+            val sent = p.mb.sent.size
+            p.settle(this, 60_000)
+            assertEquals(sent, p.mb.sent.size, late)
+        }
+    }
+
+    /** The links come to the owner by another way than the packets: an older set of them can be handled after a good bind. */
+    @Test
+    fun olderLinksDoNotTakeAGoodBindAway() = runTest {
+        val p = bound()
+        val old = p.ma.links.value
+        p.ma.linkTo(two, seed = 2)
+        p.ma.linksNow = p.ma.links.value
+        p.ma.links.value = old
+        p.ma.arrivesOn = two
+        p.mb.linkTo(two, seed = 2)
+        p.settle(this)
+        assertEquals(mapOf(p.mb.self to two), p.a.bound.value)
+        p.ma.links.value = old + (PeerId(77) to LinkId(8))
+        p.settle(this)
+        assertEquals(mapOf(p.mb.self to two), p.a.bound.value)
+        p.ma.linksNow = emptyMap()
+        p.ma.links.value = emptyMap()
+        p.settle(this)
         assertEquals(emptyMap(), p.a.bound.value)
     }
 

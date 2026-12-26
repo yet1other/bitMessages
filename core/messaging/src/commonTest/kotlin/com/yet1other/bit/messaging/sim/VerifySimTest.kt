@@ -36,6 +36,8 @@ class VerifySimTest {
     /** The verify page of a phone. */
     private class Page(private val test: TestScope, val node: SimNode) {
         var code: ShownCode? = null
+        /** What the screen shows now, and everything it showed. */
+        var question: VerifyQuestion? = null
         val questions = mutableListOf<VerifyQuestion>()
         val steps = mutableListOf<ScanProgress>()
         val over get() = steps.lastOrNull() as? ScanProgress.Over
@@ -43,7 +45,7 @@ class VerifySimTest {
         private val verification = node.runtime.verification
 
         init {
-            test.backgroundScope.launch { verification.questions.collect(questions::add) }
+            test.backgroundScope.launch { verification.question.collect { question = it?.also(questions::add) } }
             test.runCurrent()
         }
 
@@ -104,6 +106,7 @@ class VerifySimTest {
         over(p.a)
         assertEquals(ScanProgress.Verified(p.b.node.self), p.a.over)
         assertEquals(true to true, verified(p))
+        assertEquals(null, p.b.question)
         assertFalse(p.b.answer(match = false), "answered once")
         assertEquals(true to true, verified(p))
         advanceTimeBy(3.minutes)
@@ -302,8 +305,40 @@ class VerifySimTest {
         over(p.a, maxMs = 61_000)
         assertEquals(ScanProgress.Failed.NoAnswer, p.a.over)
         advanceTimeBy(5_000)
+        assertEquals(null, p.b.question)
         assertFalse(p.b.answer(match = true))
         assertEquals(false to false, verified(p))
+    }
+
+    /** Two people scan B, and A scans again before B answered. */
+    @Test
+    fun oneQuestionAtATimeAndTheNextFollows() = runTest(timeout = 10.minutes) {
+        val p = two(921)
+        val c = SimNode("C", p.air, this, 921L * 31 + 5).also { it.start() }
+        bound(c, p.b.node)
+        val atC = Page(this, c)
+        val page = p.b.show()
+        p.a.scan(p.b.code!!.text)
+        asked(p)
+        val first = p.b.question!!
+        atC.scan(p.b.code!!.text)
+        advanceTimeBy(5_000)
+        assertEquals(first, p.b.question, "C waits for its turn")
+        p.a.scan(p.b.code!!.text)
+        awaitUntil("C's", maxMs = 20_000) { p.b.question?.peer == c.self }
+        page.cancel()
+        runCurrent()
+        assertEquals(c.self, p.b.question?.peer, "its page takes the place of the code")
+        assertTrue(p.b.answer(match = true))
+        assertEquals(p.a.node.self, p.b.question?.peer)
+        assertNotEquals(first.id, p.b.question?.id)
+        assertEquals(p.a.checkCode, p.b.question?.checkCode)
+        assertTrue(p.b.answer(match = true))
+        assertEquals(null, p.b.question)
+        over(p.a)
+        over(atC)
+        assertEquals(true to true, verified(p))
+        assertTrue(atC.verified(p.b))
     }
 
     @Test
@@ -332,6 +367,8 @@ class VerifySimTest {
         p.a.scan(p.b.code!!.text)
         asked(p)
         assertTrue(b.runtime.block(a.self))
+        runCurrent()
+        assertEquals(null, p.b.question)
         assertFalse(p.b.answer(match = true))
         assertTrue(a.runtime.block(b.self))
         runCurrent()
@@ -348,6 +385,7 @@ class VerifySimTest {
         p.air.dropLinks("A", "B")
         runCurrent()
         assertTrue(p.a.node.sessions.bound.value.isEmpty())
+        assertEquals(p.b.questions.single(), p.b.question, "it stays up")
         assertTrue(p.b.answer(match = true), "the user answers meanwhile")
         over(p.a, maxMs = 60_000)
         assertEquals(ScanProgress.Verified(p.b.node.self), p.a.over)
@@ -365,6 +403,7 @@ class VerifySimTest {
         over(p.a)
         assertEquals(ScanProgress.Failed.NotNear, p.a.over)
         awaitUntil("both stopped", maxMs = 60_000) { p.a.node.runtime.self == null && p.b.node.runtime.self == null }
+        assertEquals(null, p.b.question)
         assertFalse(p.b.answer(match = true))
         val before = p.b.code!!.text
         advanceTimeBy(31_000)
@@ -436,6 +475,31 @@ class VerifySimTest {
         assertEquals(ScanProgress.Failed.NotStored, p.a.over)
         p.a.node.disk.works()
         assertEquals(false to true, verified(p))
+    }
+
+    /** Both were verified before, and A's disk refuses at the moment B says "different". */
+    @Test
+    fun aMarkThatADifferentCodeSpeaksAgainstGoesAsSoonAsTheDatabaseTakesIt() = runTest(timeout = 10.minutes) {
+        for (verifiedAgain in listOf(false, true)) {
+            val p = two(920)
+            val keys = p.a.node.sessions.establishedPeer(p.b.node.self)!!
+            assertTrue(p.a.node.runtime.verification.confirm(p.b.node.self, keys.fingerprint))
+            p.b.show()
+            p.a.scan(p.b.code!!.text)
+            asked(p)
+            p.a.node.disk.full()
+            assertTrue(p.b.answer(match = false))
+            over(p.a)
+            assertEquals(ScanProgress.SawDifferentCode(p.b.node.self), p.a.over, "the scan does not wait for the disk")
+            assertTrue(p.a.verified(p.b), "not stored yet")
+            p.a.node.disk.works()
+            // What the user confirms in between is newer than what waits.
+            if (verifiedAgain) assertTrue(p.a.node.runtime.verification.confirm(p.b.node.self, keys.fingerprint))
+            advanceTimeBy(61_000)
+            assertEquals(verifiedAgain, p.a.verified(p.b))
+            p.a.node.kill()
+            p.b.node.kill()
+        }
     }
 
     @Test

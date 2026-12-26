@@ -7,6 +7,7 @@ import com.yet1other.bit.common.state.Timers
 import com.yet1other.bit.common.state.WallClock
 import com.yet1other.bit.crypto.VerifyCode
 import com.yet1other.bit.crypto.VerifyNumbers
+import com.yet1other.bit.database.failure.UntilStored
 import com.yet1other.bit.database.failure.databaseCall
 import com.yet1other.bit.database.verify.VerifyDao
 import com.yet1other.bit.messaging.ScanProgress
@@ -22,6 +23,7 @@ import com.yet1other.bit.vault.KeyVault
 import com.yet1other.bit.vault.KeyVaultResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -31,9 +33,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 
@@ -46,7 +51,7 @@ internal class Verifier(
     private val vault: KeyVault,
     private val rows: VerifyDao,
     private val isBlocked: (PeerId) -> Boolean,
-    private val onVerified: (PeerId) -> Unit,
+    private val onVerified: (PeerId, Boolean) -> Unit,
     private val clock: MonotonicClock,
     private val wall: WallClock,
     private val random: RandomBytes,
@@ -59,6 +64,19 @@ internal class Verifier(
     /** The scan of [VerifyState.scan] waits here. Used only in [scope]. */
     private val scans = HashMap<Long, CompletableDeferred<ScanResult>>()
     private var lastScan = 0L
+
+    /** Around every write of a mark, with [toForget]: a mark that the database did not take back yet, unless the user verified the peer anew since. */
+    private val marks = Mutex()
+    private val toForget = HashSet<PeerId>()
+    private val forgets = UntilStored<PeerId, Unit>(scope, "unverify a peer") { peer, _ ->
+        marks.withLock {
+            if (peer in toForget) {
+                rows.unverify(peer.toBytes())
+                onVerified(peer, false)
+            }
+            toForget -= peer
+        }
+    }
 
     private val timers = Timers<VerifyTimer>(scope, clock) { surely(VerifyEvent.Fired(it, clock.nowMs())) }
     private val owner = ActorStateOwner(scope, VerifyState(), VerifyReducer, interpret = ::interpret)
@@ -118,24 +136,19 @@ internal class Verifier(
         }
     }
 
-    override val questions: Flow<VerifyQuestion> = flow {
-        val keys = own() ?: return@flow
-        var last = 0L
-        owner.state.collect { state ->
-            for (asked in state.asked) {
-                if (asked.id <= last) continue
-                last = asked.id
-                emit(
-                    VerifyQuestion(
-                        asked.id,
-                        asked.peer,
-                        VerifyNumbers.fingerprint(asked.fingerprint),
-                        VerifyNumbers.checkCode(asked.value.bytes, keys.fingerprint, asked.fingerprint),
-                    ),
-                )
-            }
+    /** The check code is slow: only for the one question that is shown, which the reducer limits. One that is over by then is not shown any more. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val question: Flow<VerifyQuestion?> = owner.state.map { it.asked.firstOrNull() }
+        .distinctUntilChanged { old, new -> old?.id == new?.id }
+        .mapLatest { asked ->
+            val keys = asked?.let { own() } ?: return@mapLatest null
+            VerifyQuestion(
+                asked.id,
+                asked.peer,
+                VerifyNumbers.fingerprint(asked.fingerprint),
+                VerifyNumbers.checkCode(asked.value.bytes, keys.fingerprint, asked.fingerprint),
+            )
         }
-    }
 
     override suspend fun answer(questionId: Long, match: Boolean): Boolean {
         val reply = CompletableDeferred<Boolean>()
@@ -143,17 +156,29 @@ internal class Verifier(
         return reply.await()
     }
 
-    override suspend fun confirm(peer: PeerId, fingerprint: ByteArray): Boolean = withContext(NonCancellable) { store(peer, fingerprint) }
+    override suspend fun confirm(peer: PeerId, fingerprint: ByteArray): Boolean {
+        // The stored keys are the first ones of this id; a session with others is with somebody else.
+        val now = run?.session?.establishedPeer(peer)
+        if (now != null && !now.fingerprint.contentEquals(fingerprint)) return false
+        return withContext(NonCancellable) { store(peer, fingerprint) }
+    }
 
     override suspend fun unverify(peer: PeerId): Boolean = withContext(NonCancellable) { forget(peer) }
 
-    private suspend fun store(peer: PeerId, fingerprint: ByteArray): Boolean {
+    private suspend fun store(peer: PeerId, fingerprint: ByteArray): Boolean = marks.withLock {
         val stored = databaseCall("verify a peer") { rows.verify(peer.toBytes(), fingerprint, wall.nowEpochMs()) }.getOrDefault(false)
-        if (stored) onVerified(peer)
-        return stored
+        if (stored) {
+            toForget -= peer
+            onVerified(peer, true)
+        }
+        stored
     }
 
-    private suspend fun forget(peer: PeerId): Boolean = databaseCall("unverify a peer") { rows.unverify(peer.toBytes()) }.isSuccess
+    private suspend fun forget(peer: PeerId): Boolean = marks.withLock {
+        val gone = databaseCall("unverify a peer") { rows.unverify(peer.toBytes()) }.isSuccess
+        if (gone) onVerified(peer, false)
+        gone
+    }
 
     // --- the phone that scans ----------------------------------------------------------------------------
 
@@ -175,8 +200,10 @@ internal class Verifier(
 
     private suspend fun FlowCollector<ScanProgress>.result(peer: PeerId, code: VerifyCode) {
         val answer = CompletableDeferred<ScanResult>()
-        val id = withContext(scope.coroutineContext.minusKey(Job)) { (++lastScan).also { scans[it] = answer } }
+        var id = 0L
         val over = try {
+            // Set in there: whoever leaves on the way back is taken out again too.
+            withContext(scope.coroutineContext.minusKey(Job)) { id = (++lastScan).also { scans[it] = answer } }
             take(VerifyEvent.ScanBegins(id, peer, OneTimeValue(code.oneTimeValue), clock.nowMs()))
             when (answer.await()) {
                 // The other phone has stored it: this one does too, also when the user leaves right now.
@@ -184,7 +211,9 @@ internal class Verifier(
                     if (store(peer, code.fingerprint)) ScanProgress.Verified(peer) else ScanProgress.Failed.NotStored
                 }
                 ScanResult.Different -> withContext(NonCancellable) {
-                    forget(peer)
+                    // The user is not asked, so nobody would do it again: a mark must not outlive what speaks against it.
+                    marks.withLock { toForget += peer }
+                    forgets.put(peer, Unit)
                     ScanProgress.SawDifferentCode(peer)
                 }
                 ScanResult.TooOld -> ScanProgress.Failed.TooOld
@@ -193,8 +222,10 @@ internal class Verifier(
                 ScanResult.Blocked -> ScanProgress.Failed.Blocked
             }
         } finally {
-            surely(VerifyEvent.ScanLeft(id))
-            scope.launch { scans.remove(id) }
+            scope.launch {
+                scans.remove(id)
+                take(VerifyEvent.ScanLeft(id))
+            }
         }
         emit(over)
     }
